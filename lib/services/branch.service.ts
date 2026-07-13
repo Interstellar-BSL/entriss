@@ -124,7 +124,7 @@ function mapPrismaConflict(error: unknown): never {
 }
 
 export async function listBranches(ctx: TenantContext): Promise<BranchSummary[]> {
-  requirePermission(ctx, PERMISSIONS.BRANCH_MANAGE);
+  requirePermission(ctx, PERMISSIONS.VISITOR_READ);
 
   const branches = await prisma.branch.findMany({
     where: {

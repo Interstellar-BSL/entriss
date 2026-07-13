@@ -45,7 +45,7 @@ const visitDetailsSchema = z.object({
   branchId: z.string().min(1, "Branch is required"),
   scheduledAt: z.string().min(1, "Visit date and time is required"),
   purpose: z.string().trim().min(1, "Purpose is required").max(500),
-  hostMemberId: z.string().min(1, "Host session is required"),
+  hostMemberId: z.string().min(1, "Please select a host."),
 });
 
 const newVisitorFieldsSchema = createVisitorFormSchema;
@@ -172,7 +172,7 @@ export function NewVisitForm({
   const organizationId = session?.user?.organizationId ?? "";
 
   const canSelectHost =
-    session?.user?.permissions?.includes(PERMISSIONS.USER_MANAGE) ?? false;
+    session?.user?.permissions?.includes(PERMISSIONS.VISITOR_CREATE) ?? false;
   const sessionHostMemberId = resolveSessionHostMemberId(session);
   const sessionHostLabel = resolveSessionHostLabel(session);
 
@@ -704,7 +704,6 @@ export function NewVisitForm({
               }}
               disabled={busy}
               error={hostError ?? errors.hostMemberId?.message}
-              lockedMemberId={canSelectHost ? undefined : sessionHostMemberId}
               allowDirectorySearch={canSelectHost}
             />
             <input type="hidden" {...register("hostMemberId")} />
