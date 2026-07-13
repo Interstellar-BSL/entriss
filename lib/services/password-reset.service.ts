@@ -78,6 +78,71 @@ async function loadBrandingForEmail(userId: string) {
   };
 }
 
+export async function loadBrandingForOrganization(organizationId: string) {
+  const settings = await prisma.organizationSettings.findUnique({
+    where: { organizationId },
+    select: {
+      logoUrl: true,
+      primaryColor: true,
+      organization: { select: { name: true } },
+    },
+  });
+
+  if (!settings) {
+    return {
+      organizationName: "Entriss",
+      logoUrl: null,
+      primaryColor: null,
+    };
+  }
+
+  return {
+    organizationName: settings.organization.name,
+    logoUrl: settings.logoUrl,
+    primaryColor: settings.primaryColor,
+  };
+}
+
+async function issuePasswordResetForUser(input: {
+  userId: string;
+  email: string;
+  branding: {
+    organizationName: string;
+    logoUrl: string | null;
+    primaryColor: string | null;
+  };
+}) {
+  const normalizedEmail = input.email.toLowerCase().trim();
+  const rawToken = generatePasswordResetToken();
+  const tokenHash = hashPasswordResetToken(rawToken);
+  const expiresAt = passwordResetExpiresAt();
+
+  await prisma.verificationToken.deleteMany({
+    where: { identifier: normalizedEmail },
+  });
+
+  await prisma.verificationToken.create({
+    data: {
+      identifier: normalizedEmail,
+      token: tokenHash,
+      expires: expiresAt,
+    },
+  });
+
+  void sendPasswordResetEmail({
+    to: normalizedEmail,
+    resetToken: rawToken,
+    expiresAt,
+    organizationName: input.branding.organizationName,
+    logoUrl: input.branding.logoUrl,
+    primaryColor: input.branding.primaryColor,
+  }).catch((error) => {
+    console.error("[password-reset] email delivery failed:", error);
+  });
+
+  return { expiresAt };
+}
+
 export async function requestPasswordReset(email: string) {
   const normalizedEmail = email.toLowerCase().trim();
 
@@ -95,36 +160,52 @@ export async function requestPasswordReset(email: string) {
     return { message: GENERIC_FORGOT_PASSWORD_MESSAGE };
   }
 
-  const rawToken = generatePasswordResetToken();
-  const tokenHash = hashPasswordResetToken(rawToken);
-  const expiresAt = passwordResetExpiresAt();
-
-  await prisma.verificationToken.deleteMany({
-    where: { identifier: normalizedEmail },
-  });
-
-  await prisma.verificationToken.create({
-    data: {
-      identifier: normalizedEmail,
-      token: tokenHash,
-      expires: expiresAt,
-    },
-  });
-
   const branding = await loadBrandingForEmail(user.id);
 
-  void sendPasswordResetEmail({
-    to: user.email,
-    resetToken: rawToken,
-    expiresAt,
-    organizationName: branding.organizationName,
-    logoUrl: branding.logoUrl,
-    primaryColor: branding.primaryColor,
-  }).catch((error) => {
-    console.error("[forgot-password] email delivery failed:", error);
+  await issuePasswordResetForUser({
+    userId: user.id,
+    email: user.email,
+    branding,
   });
 
   return { message: GENERIC_FORGOT_PASSWORD_MESSAGE };
+}
+
+export async function adminIssuePasswordResetForMember(input: {
+  email: string;
+  organizationId: string;
+}) {
+  const normalizedEmail = input.email.toLowerCase().trim();
+
+  const user = await prisma.user.findFirst({
+    where: {
+      email: normalizedEmail,
+      isActive: true,
+      deletedAt: null,
+      passwordHash: { not: null },
+    },
+    select: { id: true, email: true },
+  });
+
+  if (!user) {
+    throw new ServiceError(
+      "PASSWORD_NOT_SET",
+      "This user has not set a password yet. Resend their invitation instead.",
+    );
+  }
+
+  const branding = await loadBrandingForOrganization(input.organizationId);
+
+  await issuePasswordResetForUser({
+    userId: user.id,
+    email: user.email,
+    branding,
+  });
+
+  return {
+    message: "Password reset email sent.",
+    expiresAt: passwordResetExpiresAt().toISOString(),
+  };
 }
 
 export async function previewPasswordResetToken(token: string) {

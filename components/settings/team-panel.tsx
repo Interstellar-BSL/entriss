@@ -1,9 +1,14 @@
 "use client";
 
+import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 
+import { InviteStatusBadge } from "@/components/settings/member-badges";
+import { TeamMembersTable } from "@/components/settings/team-members-table";
+import { useActionFeedback } from "@/components/providers/action-feedback-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ApiError } from "@/lib/api/client";
 import {
   createInvite,
   listInvites,
@@ -12,6 +17,7 @@ import {
   type OrganizationInviteSummary,
   type OrganizationMemberSummary,
 } from "@/lib/api/invites";
+import { listOrganizationRoles, type OrganizationRoleSummary } from "@/lib/api/members";
 import { SYSTEM_ROLE_SLUGS } from "@/lib/rbac/roles";
 
 const INVITE_ROLES = [
@@ -22,7 +28,10 @@ const INVITE_ROLES = [
 ] as const;
 
 export function TeamPanel() {
+  const { data: session } = useSession();
+  const { showSuccess, showError } = useActionFeedback();
   const [members, setMembers] = useState<OrganizationMemberSummary[]>([]);
+  const [roles, setRoles] = useState<OrganizationRoleSummary[]>([]);
   const [invites, setInvites] = useState<OrganizationInviteSummary[]>([]);
   const [email, setEmail] = useState("");
   const [roleSlug, setRoleSlug] = useState<string>(SYSTEM_ROLE_SLUGS.VIEWER);
@@ -33,12 +42,14 @@ export function TeamPanel() {
   const loadTeam = useCallback(async () => {
     setLoading(true);
     try {
-      const [membersResult, invitesResult] = await Promise.all([
+      const [membersResult, invitesResult, rolesResult] = await Promise.all([
         listMembers(),
         listInvites(),
+        listOrganizationRoles(),
       ]);
       setMembers(membersResult.items);
       setInvites(invitesResult.items);
+      setRoles(rolesResult.items);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load team");
     } finally {
@@ -58,9 +69,13 @@ export function TeamPanel() {
     try {
       await createInvite({ email: email.trim(), roleSlug });
       setEmail("");
+      showSuccess("Invitation sent.");
       await loadTeam();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send invite");
+      const message =
+        err instanceof ApiError ? err.message : "Failed to send invite";
+      setError(message);
+      showError(message);
     } finally {
       setSubmitting(false);
     }
@@ -140,36 +155,21 @@ export function TeamPanel() {
         <h3 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted)]">
           Members ({members.length})
         </h3>
-        <div className="overflow-hidden rounded-lg border border-[var(--border)]">
-          <table className="min-w-full divide-y divide-[var(--border)] text-sm">
-            <thead className="bg-[var(--surface-muted)] text-left text-[var(--muted)]">
-              <tr>
-                <th className="px-4 py-2 font-medium">Name</th>
-                <th className="px-4 py-2 font-medium">Email</th>
-                <th className="px-4 py-2 font-medium">Role</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)] bg-[var(--card)]">
-              {members.map((member) => (
-                <tr key={member.id}>
-                  <td className="px-4 py-3 text-[var(--foreground)]">
-                    {member.name ?? "—"}
-                  </td>
-                  <td className="px-4 py-3 text-[var(--muted)]">{member.email}</td>
-                  <td className="px-4 py-3 text-[var(--muted)]">{member.role.name}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <TeamMembersTable
+          members={members}
+          roles={roles}
+          loading={loading}
+          onRefresh={loadTeam}
+          currentMemberId={session?.user?.memberId ?? null}
+        />
       </section>
 
       <section className="space-y-3">
         <h3 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted)]">
-          Pending invites ({invites.length})
+          Invitations ({invites.length})
         </h3>
         {invites.length === 0 ? (
-          <p className="text-sm text-[var(--muted)]">No pending invitations.</p>
+          <p className="text-sm text-[var(--muted)]">No invitations yet.</p>
         ) : (
           <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] bg-[var(--card)]">
             {invites.map((invite) => (
@@ -177,12 +177,15 @@ export function TeamPanel() {
                 key={invite.id}
                 className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
               >
-                <div>
+                <div className="space-y-1">
                   <p className="font-medium text-[var(--foreground)]">{invite.email}</p>
-                  <p className="text-[var(--muted)]">
-                    {invite.role.name} · expires{" "}
-                    {new Date(invite.expiresAt).toLocaleDateString()}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <InviteStatusBadge status={invite.status} />
+                    <span className="text-[var(--muted)]">
+                      {invite.role.name} · expires{" "}
+                      {new Date(invite.expiresAt).toLocaleDateString()}
+                    </span>
+                  </div>
                 </div>
                 <Button
                   type="button"

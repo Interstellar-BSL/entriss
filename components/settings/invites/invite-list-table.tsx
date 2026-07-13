@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { InviteStatusBadge } from "@/components/settings/member-badges";
 import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/components/ui/badge";
 import {
   listInvites,
   resendInvite,
@@ -93,7 +93,7 @@ export function InviteListTable() {
                   <td className="px-4 py-3 text-[var(--foreground)]">{item.email}</td>
                   <td className="px-4 py-3 text-[var(--muted)]">{item.role.name}</td>
                   <td className="px-4 py-3">
-                    <StatusBadge status={item.status} />
+                    <InviteStatusBadge status={item.status} />
                   </td>
                   <td className="px-4 py-3 text-[var(--muted)]">
                     {new Date(item.createdAt).toLocaleDateString()}

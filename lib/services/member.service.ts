@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/client";
 import { hashPassword } from "@/lib/auth/password";
 import { writeAuditLog } from "@/lib/audit/logger";
 import { enforceUserManagement } from "@/lib/rbac/enforce";
+import { SYSTEM_ROLE_SLUGS } from "@/lib/rbac/roles";
 import type { TenantContext } from "@/lib/tenant/tenant-context";
 import type {
   CreateOrganizationMemberInput,
@@ -12,9 +13,93 @@ import type {
 import { ensureHostRoleIdForContext } from "@/lib/hosts/ensure-host-role";
 
 import { ServiceError } from "./errors";
+import { adminIssuePasswordResetForMember } from "./password-reset.service";
 
 function generateTemporaryPassword() {
   return randomBytes(9).toString("base64url");
+}
+
+async function getActorRoleSlug(ctx: TenantContext) {
+  if (!ctx.roleId) {
+    return null;
+  }
+
+  const role = await prisma.role.findFirst({
+    where: {
+      id: ctx.roleId,
+      organizationId: ctx.organizationId,
+    },
+    select: { slug: true },
+  });
+
+  return role?.slug ?? null;
+}
+
+async function enforceMemberRemoval(ctx: TenantContext) {
+  enforceUserManagement(ctx);
+
+  const actorRoleSlug = await getActorRoleSlug(ctx);
+  if (
+    actorRoleSlug !== SYSTEM_ROLE_SLUGS.OWNER &&
+    actorRoleSlug !== SYSTEM_ROLE_SLUGS.ORG_ADMIN
+  ) {
+    throw new ServiceError(
+      "FORBIDDEN",
+      "Only organization owners or administrators can remove members",
+    );
+  }
+}
+
+async function loadMemberWithRole(
+  ctx: TenantContext,
+  memberId: string,
+) {
+  const member = await prisma.organizationMember.findFirst({
+    where: {
+      id: memberId,
+      organizationId: ctx.organizationId,
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          passwordHash: true,
+          isActive: true,
+        },
+      },
+      role: { select: { id: true, name: true, slug: true } },
+    },
+  });
+
+  if (!member) {
+    throw new ServiceError("MEMBER_NOT_FOUND", "Member not found");
+  }
+
+  return member;
+}
+
+async function assertCanManageTargetMember(
+  ctx: TenantContext,
+  member: { id: string; userId: string; role: { slug: string } },
+) {
+  if (member.id === ctx.memberId) {
+    throw new ServiceError(
+      "MEMBER_SELF_ACTION",
+      "You cannot perform this action on your own account",
+    );
+  }
+
+  if (member.role.slug === SYSTEM_ROLE_SLUGS.OWNER) {
+    const actorRoleSlug = await getActorRoleSlug(ctx);
+    if (actorRoleSlug !== SYSTEM_ROLE_SLUGS.OWNER) {
+      throw new ServiceError(
+        "FORBIDDEN",
+        "Only organization owners can manage owner accounts",
+      );
+    }
+  }
 }
 
 export async function listOrganizationRoles(ctx: TenantContext) {
@@ -92,45 +177,64 @@ export async function createOrganizationMember(
     );
   }
 
+  const existingUser = await prisma.user.findUnique({
+    where: { email: input.email },
+    select: { id: true, passwordHash: true },
+  });
+
+  const existingOrgMembership = existingUser
+    ? await prisma.organizationMember.findUnique({
+        where: {
+          organizationId_userId: {
+            organizationId: ctx.organizationId,
+            userId: existingUser.id,
+          },
+        },
+        select: { id: true, status: true },
+      })
+    : null;
+
+  if (existingOrgMembership) {
+    if (existingOrgMembership.status === "DISABLED") {
+      throw new ServiceError(
+        "MEMBER_ALREADY_DISABLED",
+        "This user already belongs to your organization but is disabled. Enable them instead of creating a new account.",
+      );
+    }
+
+    throw new ServiceError(
+      "MEMBER_ALREADY_EXISTS",
+      "This user already belongs to your organization.",
+    );
+  }
+
+  if (existingUser) {
+    throw new ServiceError(
+      "USER_ALREADY_EXISTS",
+      "This account already exists. You may resend the invitation or assign a different role.",
+    );
+  }
+
   const temporaryPassword = generateTemporaryPassword();
 
   const member = await prisma.$transaction(async (tx) => {
-    const user = await tx.user.upsert({
-      where: { email: input.email },
-      create: {
+    const user = await tx.user.create({
+      data: {
         email: input.email,
         name: input.name,
         passwordHash: await hashPassword(temporaryPassword),
         isActive: true,
       },
-      update: {
-        name: input.name,
-        isActive: true,
-        deletedAt: null,
-        passwordHash: await hashPassword(temporaryPassword),
-      },
       select: { id: true, email: true, name: true },
     });
 
-    const membership = await tx.organizationMember.upsert({
-      where: {
-        organizationId_userId: {
-          organizationId: ctx.organizationId,
-          userId: user.id,
-        },
-      },
-      create: {
+    const membership = await tx.organizationMember.create({
+      data: {
         organizationId: ctx.organizationId,
         userId: user.id,
         roleId: role.id,
         status: "ACTIVE",
         isActive: true,
-      },
-      update: {
-        roleId: role.id,
-        status: "ACTIVE",
-        isActive: true,
-        deactivatedAt: null,
       },
       include: {
         role: { select: { id: true, name: true, slug: true } },
@@ -178,25 +282,37 @@ export async function updateOrganizationMember(
 ) {
   enforceUserManagement(ctx);
 
-  const member = await prisma.organizationMember.findFirst({
-    where: {
-      id: memberId,
-      organizationId: ctx.organizationId,
-    },
-    include: { user: true },
-  });
-
-  if (!member) {
-    throw new ServiceError("MEMBER_NOT_FOUND", "Member not found");
-  }
+  const member = await loadMemberWithRole(ctx, memberId);
+  await assertCanManageTargetMember(ctx, member);
 
   if (input.roleId) {
     const role = await prisma.role.findFirst({
       where: { id: input.roleId, organizationId: ctx.organizationId },
-      select: { id: true },
+      select: { id: true, slug: true },
     });
     if (!role) {
       throw new ServiceError("ROLE_NOT_FOUND", "Role not found in this organization");
+    }
+
+    if (
+      member.role.slug === SYSTEM_ROLE_SLUGS.OWNER &&
+      role.slug !== SYSTEM_ROLE_SLUGS.OWNER
+    ) {
+      const ownerCount = await prisma.organizationMember.count({
+        where: {
+          organizationId: ctx.organizationId,
+          status: "ACTIVE",
+          isActive: true,
+          role: { slug: SYSTEM_ROLE_SLUGS.OWNER },
+        },
+      });
+
+      if (ownerCount <= 1) {
+        throw new ServiceError(
+          "LAST_OWNER",
+          "Cannot change the role of the last organization owner",
+        );
+      }
     }
   }
 
@@ -219,7 +335,7 @@ export async function updateOrganizationMember(
   await writeAuditLog({
     organizationId: ctx.organizationId,
     actorId: ctx.userId,
-    action: "MEMBER_UPDATED",
+    action: input.roleId ? "MEMBER_ROLE_CHANGED" : "MEMBER_UPDATED",
     resourceType: "OrganizationMember",
     resourceId: member.id,
     metadata: { ...input },
@@ -234,23 +350,11 @@ export async function disableOrganizationMember(
 ) {
   enforceUserManagement(ctx);
 
-  if (memberId === ctx.memberId) {
-    throw new ServiceError(
-      "MEMBER_SELF_DISABLE",
-      "You cannot disable your own account",
-    );
-  }
+  const member = await loadMemberWithRole(ctx, memberId);
+  await assertCanManageTargetMember(ctx, member);
 
-  const member = await prisma.organizationMember.findFirst({
-    where: {
-      id: memberId,
-      organizationId: ctx.organizationId,
-    },
-    select: { id: true, userId: true },
-  });
-
-  if (!member) {
-    throw new ServiceError("MEMBER_NOT_FOUND", "Member not found");
+  if (member.status === "DISABLED") {
+    throw new ServiceError("MEMBER_ALREADY_DISABLED", "Member is already disabled");
   }
 
   await prisma.organizationMember.update({
@@ -271,4 +375,132 @@ export async function disableOrganizationMember(
   });
 
   return { id: member.id, disabled: true };
+}
+
+export async function enableOrganizationMember(
+  ctx: TenantContext,
+  memberId: string,
+) {
+  enforceUserManagement(ctx);
+
+  const member = await loadMemberWithRole(ctx, memberId);
+
+  if (member.status !== "DISABLED") {
+    throw new ServiceError(
+      "MEMBER_NOT_DISABLED",
+      "Only disabled members can be enabled",
+    );
+  }
+
+  await prisma.organizationMember.update({
+    where: { id: member.id },
+    data: {
+      isActive: true,
+      status: "ACTIVE",
+      deactivatedAt: null,
+    },
+  });
+
+  await writeAuditLog({
+    organizationId: ctx.organizationId,
+    actorId: ctx.userId,
+    action: "MEMBER_ENABLED",
+    resourceType: "OrganizationMember",
+    resourceId: member.id,
+    metadata: { roleId: member.role.id },
+  });
+
+  return { id: member.id, enabled: true };
+}
+
+export async function removeOrganizationMember(
+  ctx: TenantContext,
+  memberId: string,
+) {
+  await enforceMemberRemoval(ctx);
+
+  const member = await loadMemberWithRole(ctx, memberId);
+  await assertCanManageTargetMember(ctx, member);
+
+  if (member.role.slug === SYSTEM_ROLE_SLUGS.OWNER) {
+    const ownerCount = await prisma.organizationMember.count({
+      where: {
+        organizationId: ctx.organizationId,
+        status: "ACTIVE",
+        isActive: true,
+        role: { slug: SYSTEM_ROLE_SLUGS.OWNER },
+      },
+    });
+
+    if (ownerCount <= 1) {
+      throw new ServiceError(
+        "LAST_OWNER",
+        "Cannot remove the last organization owner",
+      );
+    }
+  }
+
+  const [hostedVisits, approvals] = await Promise.all([
+    prisma.visit.count({ where: { hostMemberId: member.id } }),
+    prisma.visitApproval.count({ where: { approverMemberId: member.id } }),
+  ]);
+
+  if (hostedVisits > 0 || approvals > 0) {
+    throw new ServiceError(
+      "MEMBER_HAS_HISTORY",
+      "This member cannot be removed because they are linked to visits or approvals. Disable the member instead.",
+    );
+  }
+
+  await prisma.organizationMember.delete({
+    where: { id: member.id },
+  });
+
+  await writeAuditLog({
+    organizationId: ctx.organizationId,
+    actorId: ctx.userId,
+    action: "MEMBER_REMOVED",
+    resourceType: "OrganizationMember",
+    resourceId: member.id,
+    metadata: {
+      userId: member.userId,
+      email: member.user.email,
+      roleSlug: member.role.slug,
+    },
+  });
+
+  return { id: member.id, removed: true };
+}
+
+export async function resetOrganizationMemberPassword(
+  ctx: TenantContext,
+  memberId: string,
+) {
+  enforceUserManagement(ctx);
+
+  const member = await loadMemberWithRole(ctx, memberId);
+  await assertCanManageTargetMember(ctx, member);
+
+  if (member.status !== "ACTIVE" || !member.isActive) {
+    throw new ServiceError(
+      "MEMBER_NOT_ACTIVE",
+      "Password reset is only available for active members",
+    );
+  }
+
+  const result = await adminIssuePasswordResetForMember({
+    email: member.user.email,
+    organizationId: ctx.organizationId,
+  });
+
+  await writeAuditLog({
+    organizationId: ctx.organizationId,
+    actorId: ctx.userId,
+    action: "MEMBER_PASSWORD_RESET_REQUESTED",
+    resourceType: "OrganizationMember",
+    resourceId: member.id,
+    metadata: { email: member.user.email },
+  });
+
+  return result;
 }

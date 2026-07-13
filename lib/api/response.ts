@@ -181,8 +181,11 @@ export function handleApiError(err: unknown) {
         : err.code === "VISITOR_NOT_FOUND" ||
             err.code === "VISITOR_NOTE_NOT_FOUND" ||
             err.code === "VISIT_NOT_FOUND" ||
-            err.code === "BRANCH_NOT_FOUND"
+            err.code === "BRANCH_NOT_FOUND" ||
+            err.code === "MEMBER_NOT_FOUND"
           ? 404
+          : err.code === "FORBIDDEN" || err.code === "LAST_OWNER"
+            ? 403
           : err.code === "BRANCH_CODE_TAKEN" || err.code === "BRANCH_CONFLICT"
             ? 409
             : 400;
