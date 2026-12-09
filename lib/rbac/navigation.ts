@@ -11,6 +11,11 @@ export const APP_NAV_ITEMS: NavItemDefinition[] = [
   { href: "/", label: "Dashboard", permissions: [PERMISSIONS.VISITOR_READ] },
   { href: "/visitors", label: "Visitors", permissions: [PERMISSIONS.VISITOR_READ] },
   { href: "/visits", label: "Visits", permissions: [PERMISSIONS.VISITOR_READ] },
+  {
+    href: "/access-requests",
+    label: "Access Requests",
+    permissions: [PERMISSIONS.ACCESS_REQUEST_READ],
+  },
   { href: "/hosts", label: "Hosts", permissions: [PERMISSIONS.USER_MANAGE] },
   {
     href: "/reception",
@@ -55,6 +60,7 @@ export const ROUTE_PERMISSION_RULES: Array<{
   },
   { prefix: "/visits/new", permissions: [PERMISSIONS.VISITOR_CREATE] },
   { prefix: "/visits", permissions: [PERMISSIONS.VISITOR_READ] },
+  { prefix: "/access-requests", permissions: [PERMISSIONS.ACCESS_REQUEST_READ] },
   { prefix: "/hosts", permissions: [PERMISSIONS.USER_MANAGE] },
   { prefix: "/visitors", permissions: [PERMISSIONS.VISITOR_READ] },
   { prefix: "/settings/branches", permissions: [PERMISSIONS.BRANCH_MANAGE] },

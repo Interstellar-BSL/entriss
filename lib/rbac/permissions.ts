@@ -26,6 +26,9 @@ export const PERMISSIONS = {
   INVITE_RESEND: "invite:resend",
   INVITE_REVOKE: "invite:revoke",
   AUDIT_READ: "audit:read",
+  ACCESS_REQUEST_READ: "access_request:read",
+  INTEGRATION_SYNC: "integration:sync",
+  INTEGRATION_READ: "integration:read",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -125,5 +128,17 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   {
     slug: PERMISSIONS.AUDIT_READ,
     description: "View organization audit logs",
+  },
+  {
+    slug: PERMISSIONS.ACCESS_REQUEST_READ,
+    description: "View imported Rack Centre access requests",
+  },
+  {
+    slug: PERMISSIONS.INTEGRATION_SYNC,
+    description: "Run a Rack Centre Odoo synchronization",
+  },
+  {
+    slug: PERMISSIONS.INTEGRATION_READ,
+    description: "View Rack Centre integration sync history",
   },
 ];

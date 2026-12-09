@@ -156,6 +156,11 @@ model Organization {
   notificationDlq      NotificationDlq[]
   visitorNotes         VisitorNote[]
   analyticsSnapshots   AnalyticsSnapshot[]
+  odooSyncRuns         OdooSyncRun[]
+  odooAccessRequests   OdooAccessRequest[]
+  odooRequestVisitors  OdooRequestVisitor[]
+  accessCards          AccessCard[]
+  integrationConnections IntegrationConnection[]
 
   @@index([slug])
   @@index([isActive])
@@ -306,6 +311,7 @@ model OrganizationMember {
 
   hostedVisits Visit[]         @relation("VisitHost")
   approvals    VisitApproval[]
+  odooAccessRequests OdooAccessRequest[] @relation("OdooAccessRequestHost")
 
   @@unique([organizationId, userId])
   @@index([organizationId, isActive])
@@ -430,6 +436,7 @@ model Branch {
   organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   visits         Visit[]
   branchSettings BranchSettings?
+  odooAccessRequests OdooAccessRequest[]
 
   @@unique([organizationId, slug])
   @@unique([organizationId, code])
@@ -452,6 +459,8 @@ model Visitor {
   photoUrl       String?
   notes          String?  @db.Text
   visitorTags    String[] @default([])
+  /// Rack Centre person id from Odoo. Null for visitors created only in Entriss.
+  odooPartnerId  String?  @db.VarChar(128)
   isActive       Boolean  @default(true)
 
   createdAt DateTime  @default(now())
@@ -461,7 +470,10 @@ model Visitor {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   visits       Visit[]
   operationalNotes VisitorNote[]
+  odooRequestVisitors OdooRequestVisitor[]
+  accessCards  AccessCard[]
 
+  @@unique([organizationId, odooPartnerId])
   @@index([organizationId, createdAt])
   @@index([organizationId, lastName, firstName])
   @@index([organizationId, email])
@@ -512,6 +524,10 @@ model Visit {
 
   purpose      String?   @db.VarChar(500)
   scheduledAt  DateTime?
+  /// Approved access window imported from a Rack Centre request.
+  windowStart  DateTime?
+  windowEnd    DateTime?
+  odooAccessRequestId String?
   checkedInAt    DateTime?
   checkedOutAt   DateTime?
   checkedInById  String?
@@ -534,8 +550,11 @@ model Visit {
 
   approvals VisitApproval[]
   events    VisitEvent[]
+  odooAccessRequest OdooAccessRequest? @relation(fields: [odooAccessRequestId], references: [id], onDelete: SetNull)
+  odooRequestVisitor OdooRequestVisitor?
 
   @@index([organizationId, status])
+  @@index([organizationId, odooAccessRequestId])
   @@index([organizationId, scheduledAt])
   @@index([organizationId, createdAt])
   @@index([organizationId, branchId, status])
@@ -790,6 +809,168 @@ model AnalyticsSnapshot {
   @@unique([organizationId, type, period, periodStart])
   @@index([organizationId, type, period, periodStart])
   @@map("analytics_snapshots")
+}
+
+// =============================================================================
+// RACK CENTRE — access requests imported from Odoo
+// =============================================================================
+
+enum OdooSyncTrigger {
+  POLL
+  MANUAL
+}
+
+enum OdooSyncStatus {
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+}
+
+enum AccessCardStatus {
+  ACTIVE
+  INACTIVE
+  UNKNOWN
+}
+
+enum IntegrationConnectionStatus {
+  UNKNOWN
+  CONNECTED
+  DEGRADED
+  DISCONNECTED
+}
+
+model OdooSyncRun {
+  id             String          @id @default(cuid())
+  organizationId String
+  trigger        OdooSyncTrigger
+  status         OdooSyncStatus  @default(RUNNING)
+  startedAt      DateTime        @default(now())
+  finishedAt     DateTime?
+
+  requestsSeen      Int @default(0)
+  requestsCreated   Int @default(0)
+  requestsUpdated   Int @default(0)
+  requestsUnchanged Int @default(0)
+  visitorsCreated   Int @default(0)
+  visitorsMatched   Int @default(0)
+  visitorsUpdated   Int @default(0)
+  cardsCreated      Int @default(0)
+  cardsUpdated      Int @default(0)
+  visitsCreated     Int @default(0)
+  visitsUpdated     Int @default(0)
+  visitsBlocked     Int @default(0)
+  errorSummary      String? @db.Text
+
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  accessRequests OdooAccessRequest[]
+
+  @@index([organizationId, startedAt])
+  @@index([organizationId, status])
+  @@map("odoo_sync_runs")
+}
+
+model OdooAccessRequest {
+  id               String    @id @default(cuid())
+  organizationId   String
+  odooId           String    @db.VarChar(128)
+  reference        String?   @db.VarChar(100)
+  companyName      String?   @db.VarChar(255)
+  hostLabel        String?   @db.VarChar(255)
+  hostMemberId     String?
+  locationCode     String?   @db.VarChar(20)
+  branchId         String?
+  windowStart      DateTime?
+  windowEnd        DateTime?
+  sourceStatus     String?   @db.VarChar(50)
+  sourceUpdatedAt  DateTime?
+  contentHash      String?   @db.VarChar(64)
+  lastSyncRunId    String?
+  rawSnapshot      Json?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  host         OrganizationMember? @relation("OdooAccessRequestHost", fields: [hostMemberId], references: [id], onDelete: SetNull)
+  branch       Branch?             @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  lastSyncRun  OdooSyncRun?        @relation(fields: [lastSyncRunId], references: [id], onDelete: SetNull)
+  requestVisitors OdooRequestVisitor[]
+  cards        AccessCard[]
+  visits       Visit[]
+
+  @@unique([organizationId, odooId])
+  @@index([organizationId, sourceStatus])
+  @@index([organizationId, createdAt])
+  @@index([hostMemberId])
+  @@index([branchId])
+  @@index([lastSyncRunId])
+  @@map("odoo_access_requests")
+}
+
+model OdooRequestVisitor {
+  id              String    @id @default(cuid())
+  organizationId  String
+  accessRequestId String
+  visitorId       String
+  odooPartnerId   String    @db.VarChar(128)
+  visitId         String?   @unique
+  sourceUpdatedAt DateTime?
+  contentHash     String?   @db.VarChar(64)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  accessRequest OdooAccessRequest  @relation(fields: [accessRequestId], references: [id], onDelete: Cascade)
+  visitor       Visitor            @relation(fields: [visitorId], references: [id], onDelete: Restrict)
+  visit         Visit?             @relation(fields: [visitId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, accessRequestId, odooPartnerId], map: "odoo_request_visitors_request_partner_key")
+  @@index([organizationId, visitorId])
+  @@index([accessRequestId])
+  @@map("odoo_request_visitors")
+}
+
+model AccessCard {
+  id              String           @id @default(cuid())
+  organizationId  String
+  odooCardId      String           @db.VarChar(128)
+  visitorId       String
+  accessRequestId String?
+  cardNumber      String           @db.VarChar(100)
+  status          AccessCardStatus @default(UNKNOWN)
+  validFrom       DateTime?
+  validTo         DateTime?
+  sourceUpdatedAt DateTime?
+  contentHash     String?          @db.VarChar(64)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  visitor       Visitor            @relation(fields: [visitorId], references: [id], onDelete: Restrict)
+  accessRequest OdooAccessRequest? @relation(fields: [accessRequestId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, odooCardId])
+  @@index([organizationId, visitorId])
+  @@index([accessRequestId])
+  @@map("access_cards")
+}
+
+model IntegrationConnection {
+  id             String                      @id @default(cuid())
+  organizationId String
+  /// Connector key: odoo, biostar, hid, kantech, identity.
+  key            String                      @db.VarChar(50)
+  status         IntegrationConnectionStatus @default(UNKNOWN)
+  lastSuccessAt  DateTime?
+  lastError      String?                     @db.Text
+  createdAt      DateTime                    @default(now())
+  updatedAt      DateTime                    @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, key])
+  @@index([organizationId, status])
+  @@map("integration_connections")
 }
 
 // =============================================================================

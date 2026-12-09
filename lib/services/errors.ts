@@ -66,6 +66,18 @@ export class VisitorIdentityConflictError extends ServiceError {
   }
 }
 
+export class AccessRequestNotFoundError extends ServiceError {
+  constructor(requestId?: string) {
+    super(
+      "ACCESS_REQUEST_NOT_FOUND",
+      requestId
+        ? `Access request not found: ${requestId}`
+        : "Access request not found",
+    );
+    this.name = "AccessRequestNotFoundError";
+  }
+}
+
 export class VisitNotFoundError extends ServiceError {
   constructor(visitId?: string) {
     super(

@@ -89,6 +89,7 @@ export const setFeatureFlagSchema = z.object({
     FEATURE_FLAGS.ENABLE_PHOTO_CAPTURE,
     FEATURE_FLAGS.ENABLE_PRE_REGISTRATION,
     FEATURE_FLAGS.ENABLE_VISITOR_BLACKLIST,
+    FEATURE_FLAGS.RACK_CENTRE_POC,
   ]),
   value: z.union([z.boolean(), z.string(), z.record(z.string(), z.unknown())]),
   description: z.string().trim().max(500).optional(),

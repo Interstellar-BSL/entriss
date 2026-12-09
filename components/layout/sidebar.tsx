@@ -25,6 +25,7 @@ const ICONS = {
   Reception: ScanIcon,
   Analytics: AnalyticsIcon,
   Settings: SettingsIcon,
+  "Access Requests": CalendarIcon,
 } as const;
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {

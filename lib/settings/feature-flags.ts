@@ -3,6 +3,7 @@ export const FEATURE_FLAGS = {
   ENABLE_PHOTO_CAPTURE: "ENABLE_PHOTO_CAPTURE",
   ENABLE_PRE_REGISTRATION: "ENABLE_PRE_REGISTRATION",
   ENABLE_VISITOR_BLACKLIST: "ENABLE_VISITOR_BLACKLIST",
+  RACK_CENTRE_POC: "RACK_CENTRE_POC",
 } as const;
 
 export type FeatureFlagKey =
@@ -32,5 +33,10 @@ export const DEFAULT_FEATURE_FLAG_DEFINITIONS: Array<{
     key: FEATURE_FLAGS.ENABLE_VISITOR_BLACKLIST,
     value: false,
     description: "Enable visitor blacklist screening",
+  },
+  {
+    key: FEATURE_FLAGS.RACK_CENTRE_POC,
+    value: false,
+    description: "Enable the Rack Centre access-request module for this organization",
   },
 ];
