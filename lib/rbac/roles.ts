@@ -10,6 +10,7 @@ export const SYSTEM_ROLE_SLUGS = {
   ADMIN: "admin",
   RECEPTIONIST: "receptionist",
   SECURITY: "security",
+  HSE_MANAGER: "hse-manager",
   VIEWER: "viewer",
   HOST: "host",
 } as const;
@@ -113,6 +114,17 @@ export const DEFAULT_ROLES: RoleDefinition[] = [
       PERMISSIONS.VISIT_CHECK_OUT,
       PERMISSIONS.VISIT_FORCE_CHECKIN,
       PERMISSIONS.VISIT_FORCE_CHECKOUT,
+    ],
+  },
+  {
+    name: "HSE Manager",
+    slug: SYSTEM_ROLE_SLUGS.HSE_MANAGER,
+    description:
+      "Reads visitor profiles and access requests. Uses HSE, the audit log, and reports.",
+    permissions: [
+      PERMISSIONS.VISITOR_READ,
+      PERMISSIONS.ACCESS_REQUEST_READ,
+      PERMISSIONS.AUDIT_READ,
     ],
   },
   {

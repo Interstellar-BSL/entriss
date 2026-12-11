@@ -51,6 +51,7 @@ export const ROUTE_PERMISSION_RULES: Array<{
   { prefix: "/kiosk", permissions: [PERMISSIONS.VISIT_CHECK_IN] },
   { prefix: "/reception", permissions: [PERMISSIONS.VISIT_CHECK_IN] },
   { prefix: "/analytics", permissions: [PERMISSIONS.VISITOR_READ] },
+  { prefix: "/integrations", permissions: [PERMISSIONS.INTEGRATION_READ] },
   {
     prefix: "/approvals",
     permissions: [

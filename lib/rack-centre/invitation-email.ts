@@ -165,6 +165,8 @@ export async function sendPreCheckInInvitationEmail(
     return { status: "failed", sentAt: null, error: "This invitation could not be found." };
   }
 
+  const preCheckInId = row.id;
+  const visitId = row.requestVisitor.visitId;
   const reference = row.accessRequest.reference || row.accessRequest.odooId;
   const visitorName = `${row.visitor.firstName} ${row.visitor.lastName}`.trim();
   const toEmail = row.visitor.email?.trim().toLowerCase() ?? "";
@@ -176,8 +178,8 @@ export async function sendPreCheckInInvitationEmail(
   async function fail(error: string): Promise<InvitationEmailReceipt> {
     await writeDelivery({
       organizationId: ctx.organizationId,
-      preCheckInId: row.id,
-      visitId: row.requestVisitor.visitId,
+      preCheckInId,
+      visitId,
       toEmail: toEmail || "missing",
       status: "failed",
       error: redactInvitationError(error, input.token),

@@ -14,7 +14,8 @@ export type NotificationEventType =
   | "ORG_REJECTED"
   | "ORG_SUSPENDED"
   | "DUPLICATE_DETECTED"
-  | "KIOSK_SESSION_FAILED";
+  | "KIOSK_SESSION_FAILED"
+  | "HSE_COMPLETED";
 
 /** @deprecated Legacy types stored in DB — mapped via category resolver */
 export type LegacyNotificationType =

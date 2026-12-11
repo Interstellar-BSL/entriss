@@ -24,6 +24,7 @@ const INVITE_ROLES = [
   { slug: SYSTEM_ROLE_SLUGS.ADMIN, label: "Admin" },
   { slug: SYSTEM_ROLE_SLUGS.RECEPTIONIST, label: "Receptionist" },
   { slug: SYSTEM_ROLE_SLUGS.SECURITY, label: "Security" },
+  { slug: SYSTEM_ROLE_SLUGS.HSE_MANAGER, label: "HSE Manager" },
   { slug: SYSTEM_ROLE_SLUGS.VIEWER, label: "Viewer" },
 ] as const;
 

@@ -96,6 +96,89 @@ function resolveBadgeSummary(visit: VisitDetail) {
   return { label: "Not issued", tone: "muted" as const };
 }
 
+export function VisitJourneyActions({
+  visit,
+  actionLoading,
+  showApprovalTab,
+  onCheckIn,
+  onCheckOut,
+  onGenerateQr,
+  onPrintBadge,
+  onReviewApproval,
+  canForceCheckIn = false,
+  canForceCheckOut = false,
+  onForceCheckIn,
+  onForceCheckOut,
+}: {
+  visit: VisitDetail;
+  actionLoading: boolean;
+  showApprovalTab: boolean;
+  onCheckIn: () => void;
+  onCheckOut: () => void;
+  onGenerateQr: (visit: VisitWithRelations) => void;
+  onPrintBadge: (
+    visit: VisitWithRelations,
+    badge?: ThermalBadgeData | null,
+  ) => void;
+  onReviewApproval: () => void;
+  canForceCheckIn?: boolean;
+  canForceCheckOut?: boolean;
+  onForceCheckIn?: () => void;
+  onForceCheckOut?: () => void;
+}) {
+  const pendingApproval = isVisitAwaitingApproval(visit.status);
+
+  return (
+    <div className="visit-journey-actions">
+      {canCheckInVisit(visit.status) ? (
+        <button type="button" className="primary-btn" disabled={actionLoading} onClick={onCheckIn}>
+          {actionLoading ? "Checking in…" : "Check in"}
+        </button>
+      ) : null}
+      {canCheckOutVisit(visit.status) ? (
+        <button type="button" className="outline-btn" disabled={actionLoading} onClick={onCheckOut}>
+          {actionLoading ? "Checking out…" : "Check out"}
+        </button>
+      ) : null}
+      {canForceCheckIn && onForceCheckIn && canForceCheckInVisit(visit.status) ? (
+        <button type="button" className="outline-btn warn" disabled={actionLoading} onClick={onForceCheckIn}>
+          Force check-in
+        </button>
+      ) : null}
+      {canForceCheckOut && onForceCheckOut && canForceCheckOutVisit(visit.status) ? (
+        <button type="button" className="outline-btn warn" disabled={actionLoading} onClick={onForceCheckOut}>
+          Force check-out
+        </button>
+      ) : null}
+      {canGenerateVisitQr(visit.status) ? (
+        <button
+          type="button"
+          className="outline-btn"
+          disabled={actionLoading}
+          onClick={() => onGenerateQr(visit)}
+        >
+          {visit.qrToken ? "View QR" : "Generate QR"}
+        </button>
+      ) : null}
+      {canPrintVisitBadge(visit.status) ? (
+        <button
+          type="button"
+          className="outline-btn"
+          disabled={actionLoading}
+          onClick={() => onPrintBadge(visit)}
+        >
+          Print badge
+        </button>
+      ) : null}
+      {pendingApproval && showApprovalTab ? (
+        <button type="button" className="outline-btn" disabled={actionLoading} onClick={onReviewApproval}>
+          Review approval
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export const VisitDetailsOverviewTab = memo(function VisitDetailsOverviewTab({
   visit,
   actionLoading,
@@ -139,6 +222,52 @@ export const VisitDetailsOverviewTab = memo(function VisitDetailsOverviewTab({
   const scheduledLabel = visit.scheduledAt
     ? formatVisitDateTime(visit.scheduledAt)
     : "Walk-in";
+
+  if (rackCentre) {
+    return (
+      <section className="panel visit-facts">
+        <h3>This visit</h3>
+        <dl className="rc-fields">
+          <div>
+            <dt>Host</dt>
+            <dd>{resolveHostDisplayNameFromVisit(visit)}</dd>
+          </div>
+          <div>
+            <dt>Site</dt>
+            <dd>{visit.branch.name}</dd>
+          </div>
+          <div>
+            <dt>Scheduled</dt>
+            <dd>{scheduledLabel}</dd>
+          </div>
+          {visit.badgeNumber ? (
+            <div>
+              <dt>Badge</dt>
+              <dd>{visit.badgeNumber}</dd>
+            </div>
+          ) : null}
+          {visit.purpose ? (
+            <div>
+              <dt>Purpose</dt>
+              <dd>{visit.purpose}</dd>
+            </div>
+          ) : null}
+          {visit.visitor.email ? (
+            <div>
+              <dt>Email</dt>
+              <dd>{visit.visitor.email}</dd>
+            </div>
+          ) : null}
+          {visit.visitor.phone ? (
+            <div>
+              <dt>Phone</dt>
+              <dd>{visit.visitor.phone}</dd>
+            </div>
+          ) : null}
+        </dl>
+      </section>
+    );
+  }
 
   return (
     <div className="space-y-4">

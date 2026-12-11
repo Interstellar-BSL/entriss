@@ -38,25 +38,22 @@ export function IdentitySettingsPanel({ canEdit }: { canEdit: boolean }) {
   }
 
   return (
-    <>
-      <h2>Identity verification</h2>
-      <p className="rc-library-summary">
-        Identity checks use Prembly NIN Basic. The identity number is sent for the check
-        and is not stored. The workspace keeps the status, provider, reference, response code, and date.
-      </p>
-      {loading ? <p className="empty">Loading identity settings…</p> : null}
-      {!loading ? (
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={required}
-            disabled={!canEdit || saving}
-            onChange={(event) => void save(event.target.checked)}
-          />
-          Require identity verification before a visit QR is issued
-        </label>
-      ) : null}
+    <label className="policy-row">
+      <span>
+        <strong>Identity verification required</strong>
+        <small>
+          Prembly NIN Basic. The identity number is sent for the check and is not stored.
+        </small>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label="Identity verification required"
+        checked={required}
+        disabled={!canEdit || saving || loading}
+        onChange={(event) => void save(event.target.checked)}
+      />
       {message ? <p className="notice">{message}</p> : null}
-    </>
+    </label>
   );
 }

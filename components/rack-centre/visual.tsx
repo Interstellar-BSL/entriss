@@ -16,13 +16,16 @@ export function useRackCentreVisual() {
 
 const POSITIVE = new Set([
   "checked in",
+  "on site",
   "approved",
   "connected",
   "complete",
   "completed",
   "verified",
   "succeeded",
+  "success",
   "active",
+  "current",
 ]);
 
 const WARNING = new Set([
@@ -33,15 +36,47 @@ const WARNING = new Set([
   "partial",
   "running",
   "pending approval",
+  "abandoned",
+  "expiring",
 ]);
 
+const DANGER = new Set([
+  "rejected",
+  "failed",
+  "failure",
+  "expired",
+  "blocked",
+  "overdue",
+  "error",
+]);
+
+export function titleLabel(value: string) {
+  return value
+    .replace(/[_-]+/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+export function statusTone(value: string) {
+  const key = value.trim().toLowerCase().replace(/[_-]+/g, " ");
+  if (POSITIVE.has(key)) {
+    return "positive";
+  }
+  if (WARNING.has(key)) {
+    return "warning";
+  }
+  if (DANGER.has(key)) {
+    return "danger";
+  }
+  return "";
+}
+
 export function PrototypeBadge({ children }: { children: string }) {
-  const key = children.trim().toLowerCase();
-  const tone = POSITIVE.has(key) ? "positive" : WARNING.has(key) ? "warning" : "";
+  const tone = statusTone(children);
   return (
     <span className={`badge ${tone}`.trim()}>
       <span className="badge-dot" />
-      {children}
+      {titleLabel(children)}
     </span>
   );
 }

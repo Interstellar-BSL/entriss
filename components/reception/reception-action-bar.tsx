@@ -11,6 +11,7 @@ import {
 import { memo } from "react";
 
 import { receptionCompactButton } from "@/components/reception/reception-ui";
+import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { Button } from "@/components/ui/button";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { cn } from "@/lib/utils/cn";
@@ -91,12 +92,20 @@ export const ReceptionActionBar = memo(function ReceptionActionBar({
     badge?: number;
   }>;
 
+  const rackCentre = useRackCentreVisual();
+
   if (actions.length === 0) {
     return null;
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 shadow-sm">
+    <div
+      className={
+        rackCentre
+          ? "rc-desk"
+          : "flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 shadow-sm"
+      }
+    >
       {actions.map((action) => {
         const Icon = action.icon;
         const content = (
@@ -116,13 +125,25 @@ export const ReceptionActionBar = memo(function ReceptionActionBar({
             <Link
               key={action.id}
               href={action.href}
-              className={cn(
-                receptionCompactButton,
-                "inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-3 text-xs font-medium text-[var(--foreground)] shadow-sm hover:bg-[var(--surface-muted)]",
-              )}
+              className={
+                rackCentre
+                  ? "outline-btn"
+                  : cn(
+                      receptionCompactButton,
+                      "inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-3 text-xs font-medium text-[var(--foreground)] shadow-sm hover:bg-[var(--surface-muted)]",
+                    )
+              }
             >
               {content}
             </Link>
+          );
+        }
+
+        if (rackCentre) {
+          return (
+            <button key={action.id} type="button" className="outline-btn" onClick={action.onClick}>
+              {content}
+            </button>
           );
         }
 

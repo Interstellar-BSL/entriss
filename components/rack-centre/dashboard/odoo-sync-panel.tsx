@@ -4,15 +4,14 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { apiFetch } from "@/lib/api/client";
+import { PrototypeBadge } from "@/components/rack-centre/visual";
 import type { OutboundSyncSummary } from "@/lib/rack-centre/odoo-outbound.service";
 
 export function OdooSyncPanel({
   outbound,
-  lastInbound,
   note,
 }: {
   outbound: OutboundSyncSummary;
-  lastInbound: string;
   note: string | null;
 }) {
   const router = useRouter();
@@ -61,17 +60,21 @@ export function OdooSyncPanel({
       ? "Live mode does not send updates. Odoo only accepts approved-request reads, so each outbound event is recorded as failed."
       : "Outbound updates are recorded here. Odoo has no write API, so this workspace accepts them through the simulated endpoint.";
 
+  const currentMode = outbound.mode === "LIVE" ? "Live" : "Simulated";
+
   return (
     <section className="panel">
       <div className="panel-header">
         <div>
-          <h2>Odoo synchronisation</h2>
+          <h2>Outbound</h2>
           <p>{note ?? modeCopy}</p>
         </div>
-        <div className="sync-actions">
+        <div className="sync-actions" role="group" aria-label="Outbound mode">
+          <PrototypeBadge>{currentMode}</PrototypeBadge>
           <button
             type="button"
-            className={outbound.mode === "SIMULATED" ? "primary-btn" : "outline-btn"}
+            className={outbound.mode === "SIMULATED" ? "primary-btn is-current" : "outline-btn"}
+            aria-pressed={outbound.mode === "SIMULATED"}
             disabled={busy !== null}
             onClick={() => setMode("SIMULATED")}
           >
@@ -79,7 +82,8 @@ export function OdooSyncPanel({
           </button>
           <button
             type="button"
-            className={outbound.mode === "LIVE" ? "primary-btn" : "outline-btn"}
+            className={outbound.mode === "LIVE" ? "primary-btn is-current" : "outline-btn"}
+            aria-pressed={outbound.mode === "LIVE"}
             disabled={busy !== null}
             onClick={() => setMode("LIVE")}
           >
@@ -93,14 +97,8 @@ export function OdooSyncPanel({
 
       <div className="sync-counts">
         <div>
-          <small>Last sync</small>
-          <strong>{outbound.lastOutboundAt ?? lastInbound}</strong>
-          <span>
-            {outbound.lastOutboundAt
-              ? `Outbound ${outbound.lastOutboundAt}`
-              : "No outbound event yet"}
-            {lastInbound ? ` · Inbound ${lastInbound}` : ""}
-          </span>
+          <small>Last outbound</small>
+          <strong>{outbound.lastOutboundAt ?? "None yet"}</strong>
         </div>
         <div>
           <small>Outbound events</small>
@@ -122,40 +120,41 @@ export function OdooSyncPanel({
 
       {message ? <p className="notice">{message}</p> : null}
 
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Event</th>
-              <th>Reference</th>
-              <th>Status</th>
-              <th>Mode</th>
-              <th>Attempted</th>
-              <th>Detail</th>
-            </tr>
-          </thead>
-          <tbody>
-            {outbound.recent.length === 0 ? (
+      {outbound.recent.length === 0 ? (
+        <div className="rc-empty">
+          <strong>No outbound events yet</strong>
+          <p>Adding a visitor, checking in, or checking out records one here.</p>
+        </div>
+      ) : (
+        <div className="table-wrap table-fit">
+          <table>
+            <thead>
               <tr>
-                <td colSpan={6}>
-                  No outbound events yet. Adding a visitor, checking in, or checking out records one.
-                </td>
+                <th>Event</th>
+                <th>Reference</th>
+                <th>Status</th>
+                <th>Mode</th>
+                <th>Attempted</th>
+                <th>Detail</th>
               </tr>
-            ) : (
-              outbound.recent.map((row) => (
+            </thead>
+            <tbody>
+              {outbound.recent.map((row) => (
                 <tr key={row.id}>
                   <td>{row.eventType}</td>
-                  <td>{row.reference ?? "—"}</td>
-                  <td>{row.status}</td>
+                  <td>{row.reference ?? ""}</td>
+                  <td>
+                    <PrototypeBadge>{row.status}</PrototypeBadge>
+                  </td>
                   <td>{row.mode}</td>
-                  <td>{row.attemptedAt ?? "—"}</td>
-                  <td>{row.detail ?? "—"}</td>
+                  <td>{row.attemptedAt ?? ""}</td>
+                  <td>{row.detail ?? ""}</td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

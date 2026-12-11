@@ -910,9 +910,9 @@ export function ReceptionConsoleShell() {
     return (
       <div className="rc-reception">
         <RackCentreScreen
-          section="Reception"
+          section="Operations"
           title="Reception"
-          description="Arrivals, check-in, and departures."
+          description="The floor for today's arrivals, people on site, and departures."
         >
           {consoleBody}
         </RackCentreScreen>

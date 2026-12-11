@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { AuditActivityReport } from "@/components/rack-centre/audit/audit-activity-report";
+import { HseCompletionReport } from "@/components/rack-centre/hse/hse-completion-report";
 import { RackCentreScreen } from "@/components/rack-centre/screen";
 import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { AnalyticsDashboard } from "@/components/analytics/analytics-dashboard";
@@ -19,7 +21,9 @@ type AnalyticsTab =
   | "branches"
   | "hosts"
   | "exports"
-  | "audit";
+  | "audit"
+  | "audit-activity"
+  | "hse";
 
 const TABS: Array<{ id: AnalyticsTab; label: string }> = [
   { id: "dashboard", label: "Dashboard" },
@@ -32,28 +36,38 @@ const TABS: Array<{ id: AnalyticsTab; label: string }> = [
 const REPORTS: Array<{ id: AnalyticsTab; label: string; summary: string }> = [
   {
     id: "dashboard",
-    label: "Visit status",
-    summary: "Arrivals, departures, and the current visit picture.",
+    label: "Floor activity",
+    summary: "Arrivals, people on site, and departures.",
   },
   {
     id: "hosts",
-    label: "Visitors by host",
-    summary: "How visits are distributed across hosts.",
+    label: "Host load",
+    summary: "Which hosts are receiving visitors.",
   },
   {
     id: "branches",
     label: "Site activity",
-    summary: "Visit activity for each location.",
+    summary: "Movement at each Rack Centre location.",
   },
   {
     id: "audit",
-    label: "Audit activity",
-    summary: "Operational events recorded for this workspace.",
+    label: "Operational record",
+    summary: "Actions recorded for this workspace.",
+  },
+  {
+    id: "audit-activity",
+    label: "Audit Activity",
+    summary: "Event counts, types, and categories from the audit log.",
+  },
+  {
+    id: "hse",
+    label: "Induction completions",
+    summary: "Who finished the site induction, the request, and when it expires.",
   },
   {
     id: "exports",
-    label: "Exports",
-    summary: "Download the existing visit and audit exports.",
+    label: "Downloads",
+    summary: "Visit and audit files for operations.",
   },
 ];
 
@@ -100,6 +114,8 @@ export function AnalyticsPage() {
           refreshNonce={refreshNonce}
         />
       ) : null}
+      {tab === "audit-activity" ? <AuditActivityReport /> : null}
+      {tab === "hse" ? <HseCompletionReport /> : null}
       {tab === "exports" ? (
         <ExportCenter branches={branches} branchesLoading={branchesLoading} />
       ) : null}
@@ -111,8 +127,8 @@ export function AnalyticsPage() {
     return (
       <RackCentreScreen
         section="Reports"
-        title="Reports & analytics"
-        description="New and returning visitors, arrivals, and site activity."
+        title="Operational reports"
+        description="How the floor is moving: new and returning visitors, hosts, sites, and the record of what staff did."
         actions={
           <button
             type="button"
@@ -131,18 +147,22 @@ export function AnalyticsPage() {
               <button
                 key={report.id}
                 type="button"
-                className={tab === report.id ? "is-active" : undefined}
+                className={tab === report.id ? "catalog-item is-active" : "catalog-item"}
                 onClick={() => setTab(report.id)}
               >
-                <span>{report.label}</span>
-                <span aria-hidden="true">›</span>
+                <span>
+                  <strong>{report.label}</strong>
+                  <small>{report.summary}</small>
+                </span>
               </button>
             ))}
           </nav>
-          <section className="panel">
+          <section className="panel rc-report">
             <h2>{selected.label}</h2>
             <p className="rc-library-summary">{selected.summary}</p>
-            {panel}
+            <div key={tab} className="rc-panel-swap">
+              {panel}
+            </div>
           </section>
         </div>
       </RackCentreScreen>

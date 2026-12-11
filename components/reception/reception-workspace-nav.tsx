@@ -55,8 +55,8 @@ export const ReceptionWorkspaceNav = memo(function ReceptionWorkspaceNav({
             : undefined;
 
         if (rackCentre) {
-          const label = workspace.id === "command" ? "Today" : workspace.label;
-          const shortLabel = workspace.id === "command" ? "Today" : workspace.shortLabel;
+          const label = workspace.id === "command" ? "Floor" : workspace.label;
+          const shortLabel = workspace.id === "command" ? "Floor" : workspace.shortLabel;
           return (
             <button
               key={workspace.id}

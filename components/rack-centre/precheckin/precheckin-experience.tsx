@@ -396,10 +396,6 @@ export function PreCheckInExperience({ token }: { token: string }) {
     <PreCheckInShell>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">
-            <span className="live-dot" /> VISITOR MANAGEMENT{" "}
-            <span className="eyebrow-separator">/</span> PRE-CHECK-IN
-          </div>
           <h1>Remote pre-check-in</h1>
           <p>Complete registration, details, identity, safety, and review before you arrive.</p>
         </div>

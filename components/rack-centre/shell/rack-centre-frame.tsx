@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { ShieldCheck } from "lucide-react";
 
 import { RoutePermissionGuard } from "@/components/layout/route-permission-guard";
 import { RackCentreSidebar } from "@/components/rack-centre/shell/rack-centre-sidebar";
@@ -49,12 +48,6 @@ export function RackCentreFrame({ children }: { children: React.ReactNode }) {
 
           <div className="main-area">
             <RackCentreTopbar onMenuClick={() => setMobileNavOpen(true)} />
-            <div className="info-banner">
-              <ShieldCheck size={14} aria-hidden />
-              <span>
-                <strong>Rack Centre workspace</strong> · Visitor records stay in this workspace.
-              </span>
-            </div>
             <div className="content-scroll" data-app-main>
               <RoutePermissionGuard>
                 <div className="content">{children}</div>

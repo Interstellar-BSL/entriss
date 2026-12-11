@@ -5,7 +5,6 @@ import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useRackCentreVisual } from "@/components/rack-centre/visual";
-import { RackCentreScreen } from "@/components/rack-centre/screen";
 import type { KioskScreen } from "@/components/kiosk/kiosk-shell";
 import { KioskLogo, type KioskBranding } from "@/components/kiosk/kiosk-branding";
 import { KioskDateTime } from "@/components/kiosk/kiosk-datetime";
@@ -100,19 +99,30 @@ export function KioskHome({
 
   if (rackCentre) {
     return (
-      <RackCentreScreen
-        section="Self check-in"
-        title="Self-service check-in"
-        description="Find a visitor and continue their arrival."
-      >
-        <section className="panel rc-kiosk-search">
-          <h2>Find a visitor to check in</h2>
-          <p>Search by name, email, or phone. The existing check-in steps follow from here.</p>
+      <div className="kiosk-stage">
+        <div className="kiosk-stage-copy">
+          <p className="eyebrow">
+            <span className="live-dot" /> Rack Centre <span className="eyebrow-separator">/</span>{" "}
+            Self check-in
+          </p>
+          <h1>{welcomeTitle}</h1>
+          <p>Scan an invitation, look up a visit, or register at the desk.</p>
+        </div>
+        <div className="kiosk-tiles">
+          {qrEnabled ? (
+            <button type="button" className="kiosk-tile" onClick={() => onSelect("qr")}>
+              <QrCode size={28} aria-hidden />
+              <strong>Scan invitation</strong>
+              <span>Use the QR from the visitor’s pre-check-in.</span>
+            </button>
+          ) : null}
           <form
+            className="kiosk-tile kiosk-tile-form"
             onSubmit={(event) => {
               event.preventDefault();
               const trimmed = query.trim();
               if (!trimmed) {
+                onSelect("booking");
                 return;
               }
               if (onSearch) {
@@ -122,34 +132,28 @@ export function KioskHome({
               onSelect("booking");
             }}
           >
+            <Search size={28} aria-hidden />
+            <strong>Find a visit</strong>
+            <span>Name, email, or phone for an approved visit.</span>
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Name, email, or phone"
-              aria-label="Find a visitor"
+              aria-label="Find a visit"
             />
             <button type="submit" className="primary-btn">
-              Search
+              Continue
             </button>
           </form>
-          <div className="rc-kiosk-actions">
-            {qrEnabled ? (
-              <button type="button" className="outline-btn" onClick={() => onSelect("qr")}>
-                Scan QR
-              </button>
-            ) : null}
-            {allowWalkIns ? (
-              <button type="button" className="outline-btn" onClick={() => onSelect("register")}>
-                New visitor
-              </button>
-            ) : null}
-          </div>
-          <p className="rc-kiosk-note">
-            Camera capture stays in the check-in steps. Identity providers and facility access
-            systems are not connected.
-          </p>
-        </section>
-      </RackCentreScreen>
+          {allowWalkIns ? (
+            <button type="button" className="kiosk-tile" onClick={() => onSelect("register")}>
+              <UserPlus size={28} aria-hidden />
+              <strong>Walk-in</strong>
+              <span>Register someone who does not have an invitation.</span>
+            </button>
+          ) : null}
+        </div>
+      </div>
     );
   }
 

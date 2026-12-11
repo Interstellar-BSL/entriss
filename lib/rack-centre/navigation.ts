@@ -7,6 +7,8 @@ export interface RackCentreNavItem {
   /** False until that screen exists. Hidden from the sidebar. */
   implemented: boolean;
   permissions: Permission[];
+  /** Every listed permission is required. Otherwise any one is enough. */
+  requireAll?: boolean;
 }
 
 export interface RackCentreNavGroup {
@@ -25,7 +27,6 @@ export const RACK_CENTRE_NAV_GROUPS: RackCentreNavGroup[] = [
     items: [
       { label: "Overview", href: "/", implemented: true, permissions: [PERMISSIONS.VISITOR_READ] },
       { label: "Visitors", href: "/visitors", implemented: true, permissions: [PERMISSIONS.VISITOR_READ] },
-      { label: "Visits", href: "/visits", implemented: true, permissions: [PERMISSIONS.VISITOR_READ] },
       {
         label: "Access Requests",
         href: "/access-requests",
@@ -36,7 +37,8 @@ export const RACK_CENTRE_NAV_GROUPS: RackCentreNavGroup[] = [
         label: "Batch Registration",
         href: "/access-requests/batch",
         implemented: true,
-        permissions: [PERMISSIONS.ACCESS_REQUEST_READ],
+        permissions: [PERMISSIONS.ACCESS_REQUEST_READ, PERMISSIONS.VISITOR_CREATE],
+        requireAll: true,
       },
     ],
   },
@@ -78,11 +80,11 @@ export const RACK_CENTRE_NAV_GROUPS: RackCentreNavGroup[] = [
         implemented: true,
         permissions: [PERMISSIONS.VISITOR_READ],
       },
-      { label: "Audit Log", href: "/audit", implemented: false, permissions: [PERMISSIONS.AUDIT_READ] },
+      { label: "Audit Log", href: "/audit", implemented: true, permissions: [PERMISSIONS.AUDIT_READ] },
       {
         label: "Integrations",
         href: "/integrations",
-        implemented: false,
+        implemented: true,
         permissions: [PERMISSIONS.INTEGRATION_READ],
       },
       {
@@ -98,9 +100,15 @@ export const RACK_CENTRE_NAV_GROUPS: RackCentreNavGroup[] = [
 export function visibleRackCentreNav(userPermissions: string[]): RackCentreNavGroup[] {
   return RACK_CENTRE_NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter(
-      (item) => item.implemented && hasAnyPermission(userPermissions, item.permissions),
-    ),
+    items: group.items.filter((item) => {
+      if (!item.implemented) {
+        return false;
+      }
+      if (item.requireAll) {
+        return item.permissions.every((permission) => userPermissions.includes(permission));
+      }
+      return hasAnyPermission(userPermissions, item.permissions);
+    }),
   })).filter((group) => group.items.length > 0);
 }
 
@@ -129,6 +137,8 @@ const CRUMBS: Array<{ prefix: string; label: string }> = [
   { prefix: "/reception", label: "Reception" },
   { prefix: "/hse", label: "HSE Management" },
   { prefix: "/analytics", label: "Reports & Analytics" },
+  { prefix: "/audit", label: "Audit Log" },
+  { prefix: "/integrations", label: "Integrations" },
   { prefix: "/kiosk", label: "Self Check-In" },
   { prefix: "/dashboard/settings", label: "Settings" },
   { prefix: "/settings", label: "Settings" },

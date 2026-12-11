@@ -8,6 +8,7 @@ const roleStyles: Record<string, string> = {
   [SYSTEM_ROLE_SLUGS.ADMIN]: "bg-blue-50 text-blue-800 ring-blue-200",
   [SYSTEM_ROLE_SLUGS.RECEPTIONIST]: "bg-sky-50 text-sky-800 ring-sky-200",
   [SYSTEM_ROLE_SLUGS.SECURITY]: "bg-amber-50 text-amber-800 ring-amber-200",
+  [SYSTEM_ROLE_SLUGS.HSE_MANAGER]: "bg-teal-50 text-teal-800 ring-teal-200",
   [SYSTEM_ROLE_SLUGS.VIEWER]: "bg-slate-50 text-slate-700 ring-slate-200",
   [SYSTEM_ROLE_SLUGS.HOST]: "bg-emerald-50 text-emerald-800 ring-emerald-200",
 };
@@ -18,6 +19,7 @@ const roleLabels: Record<string, string> = {
   [SYSTEM_ROLE_SLUGS.ADMIN]: "Admin",
   [SYSTEM_ROLE_SLUGS.RECEPTIONIST]: "Receptionist",
   [SYSTEM_ROLE_SLUGS.SECURITY]: "Security",
+  [SYSTEM_ROLE_SLUGS.HSE_MANAGER]: "HSE Manager",
   [SYSTEM_ROLE_SLUGS.VIEWER]: "Viewer",
   [SYSTEM_ROLE_SLUGS.HOST]: "Host",
 };

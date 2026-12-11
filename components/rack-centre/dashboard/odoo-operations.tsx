@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { getTenantContext } from "@/lib/auth/session";
 import { formatDisplayDateTime } from "@/lib/datetime/display";
 import { formatSyncStatus } from "@/lib/integrations/odoo/odoo-sync-status";
@@ -6,7 +8,7 @@ import { listOdooSyncRuns } from "@/lib/services/odoo-sync.service";
 
 import { OdooSyncPanel } from "./odoo-sync-panel";
 
-export async function OdooOperations() {
+export async function OdooOperations({ importControl }: { importControl?: ReactNode }) {
   const ctx = await getTenantContext();
   if (!ctx) {
     return null;
@@ -18,19 +20,30 @@ export async function OdooOperations() {
       readOutboundSummary(ctx.organizationId),
     ]);
     const latest = runs.items.find((run) => run.finishedAt) ?? runs.items[0] ?? null;
+    const lastImport = latest?.finishedAt
+      ? formatDisplayDateTime(latest.finishedAt)
+      : null;
     return (
       <>
         <section className="panel">
           <div className="panel-header">
             <div>
-              <h2>Sync history</h2>
-              <p>Import runs, including abandoned and failed runs.</p>
+              <h2>Import</h2>
+              <p>
+                {lastImport
+                  ? `Approved requests pulled from Odoo. Last completed import ${lastImport}.`
+                  : "Approved requests pulled from Odoo. No completed import yet."}
+              </p>
             </div>
           </div>
+          {importControl}
           {runs.items.length === 0 ? (
-            <p className="empty">No import has been started.</p>
+            <div className="rc-empty">
+              <strong>No import has been started</strong>
+              <p>Run sync to pull approved access requests into this workspace.</p>
+            </div>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap table-fit">
               <table>
                 <thead>
                   <tr>
@@ -45,7 +58,22 @@ export async function OdooOperations() {
                 <tbody>
                   {runs.items.map((run) => (
                     <tr key={run.id}>
-                      <td>{formatSyncStatus(run.status)}</td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            run.status === "SUCCEEDED"
+                              ? "positive"
+                              : run.status === "FAILED"
+                                ? "danger"
+                                : run.status === "RUNNING" || run.status === "PARTIAL"
+                                  ? "warning"
+                                  : ""
+                          }`.trim()}
+                        >
+                          <span className="badge-dot" />
+                          {formatSyncStatus(run.status)}
+                        </span>
+                      </td>
                       <td>{formatDisplayDateTime(run.startedAt) ?? "—"}</td>
                       <td>{formatDisplayDateTime(run.finishedAt) ?? "—"}</td>
                       <td>{run.requestsSeen}</td>
@@ -60,12 +88,7 @@ export async function OdooOperations() {
         </section>
         <OdooSyncPanel
           outbound={outbound}
-          lastInbound={
-            latest?.finishedAt
-              ? formatDisplayDateTime(latest.finishedAt) ?? "No completed import"
-              : "No completed import"
-          }
-          note="Outbound mode, retries, and the import history stay on this page."
+          note="Visit movements recorded for this workspace. Odoo remains the source for approved requests."
         />
       </>
     );

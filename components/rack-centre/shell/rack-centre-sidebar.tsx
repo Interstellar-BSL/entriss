@@ -6,11 +6,13 @@ import { useSession } from "next-auth/react";
 import {
   Activity,
   Building2,
-  Calendar,
+  Cable,
+  ClipboardList,
   FileText,
   LayoutDashboard,
   Monitor,
   Settings,
+  ShieldCheck,
   Users,
   X,
   type LucideIcon,
@@ -26,11 +28,13 @@ import {
 const ICONS: Record<string, LucideIcon> = {
   Overview: LayoutDashboard,
   Visitors: Users,
-  Visits: Calendar,
   "Access Requests": FileText,
+  "Batch Registration": ClipboardList,
   "Self Check-In": Monitor,
   Reception: Building2,
+  "HSE Management": ShieldCheck,
   "Reports & Analytics": Activity,
+  Integrations: Cable,
   Settings: Settings,
 };
 

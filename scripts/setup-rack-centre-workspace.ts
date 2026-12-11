@@ -24,7 +24,7 @@ const ACCOUNTS = [
   { email: "reception@rackcentre.local", name: "Rack Centre Reception", role: SYSTEM_ROLE_SLUGS.RECEPTIONIST },
   { email: "security@rackcentre.local", name: "Rack Centre Security", role: SYSTEM_ROLE_SLUGS.SECURITY },
   { email: "commandcentre@rackcentre.local", name: "Rack Centre Command Centre", role: SYSTEM_ROLE_SLUGS.ADMIN },
-  { email: "hse@rackcentre.local", name: "Rack Centre HSE", role: SYSTEM_ROLE_SLUGS.VIEWER },
+  { email: "hse@rackcentre.local", name: "Rack Centre HSE", role: SYSTEM_ROLE_SLUGS.HSE_MANAGER },
 ] as const;
 
 function mapId(map: Map<string, string>, id: string | null | undefined) {

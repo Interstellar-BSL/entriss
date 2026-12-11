@@ -1,4 +1,5 @@
 import type { ActivityCategory, ActivityItem } from "@/lib/activity/types";
+import { hseCompletionNotice } from "@/lib/rack-centre/hse";
 
 type VisitEventRow = {
   id: string;
@@ -80,6 +81,14 @@ function visitEventDescription(type: string, payload: Record<string, unknown>): 
   switch (type) {
     case "visit.created":
       return "Visit created";
+    case "hse.completed":
+      return hseCompletionNotice({
+        visitorName: typeof payload.visitorName === "string" ? payload.visitorName : "Visitor",
+        requestReference:
+          typeof payload.requestReference === "string" ? payload.requestReference : null,
+        completedAt: typeof payload.completedAt === "string" ? payload.completedAt : null,
+        expiresAt: typeof payload.expiresAt === "string" ? payload.expiresAt : null,
+      }).body;
     case "visit.checked_in.manual":
     case "check_in.manual":
     case "visit.checked_in.qr":
@@ -303,6 +312,15 @@ export function mapAuditLogToActivityItem(log: AuditLogRow): ActivityItem {
         : log.visit?.id;
 
   let description = auditDescription(log.action, log.resourceType);
+  if (log.action === "HSE_COMPLETED") {
+    description = hseCompletionNotice({
+      visitorName: typeof metadata.visitorName === "string" ? metadata.visitorName : "Visitor",
+      requestReference:
+        typeof metadata.requestReference === "string" ? metadata.requestReference : null,
+      completedAt: typeof metadata.completedAt === "string" ? metadata.completedAt : null,
+      expiresAt: typeof metadata.expiresAt === "string" ? metadata.expiresAt : null,
+    }).body;
+  }
   if (log.action === "FORCE_CHECKIN" || log.action === "FORCE_CHECKOUT") {
     const reason =
       typeof metadata.reason === "string" ? metadata.reason.trim() : "";

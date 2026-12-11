@@ -1,3 +1,6 @@
+"use client";
+
+import { statusTone, titleLabel, useRackCentreVisual } from "@/components/rack-centre/visual";
 import { cn } from "@/lib/utils/cn";
 
 const statusStyles: Record<string, string> = {
@@ -15,6 +18,17 @@ const statusStyles: Record<string, string> = {
 };
 
 export function StatusBadge({ status }: { status: string }) {
+  const rackCentre = useRackCentreVisual();
+  if (rackCentre) {
+    const tone = statusTone(status);
+    return (
+      <span className={`badge ${tone}`.trim()}>
+        <span className="badge-dot" />
+        {titleLabel(status)}
+      </span>
+    );
+  }
+
   return (
     <span
       className={cn(

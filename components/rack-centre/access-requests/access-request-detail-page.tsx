@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 
@@ -16,6 +17,7 @@ import {
   type InvitationEmailReceipt,
 } from "@/lib/api/access-requests";
 import { ApiError } from "@/lib/api/client";
+import { PERMISSIONS } from "@/lib/rbac/permissions";
 import type { AccessRequestDetail } from "@/lib/services/access-request.service";
 
 function formatWhen(value: string | null) {
@@ -98,6 +100,10 @@ function odooCheckInLabel(status: string | null, known: boolean) {
 export function AccessRequestDetailPage() {
   const params = useParams<{ requestId: string }>();
   const requestId = params.requestId;
+  const { data: session } = useSession();
+  const canRegisterVisitors = (session?.user?.permissions ?? []).includes(
+    PERMISSIONS.VISITOR_CREATE,
+  );
   const [record, setRecord] = useState<AccessRequestDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -139,10 +145,6 @@ export function AccessRequestDetailPage() {
     <>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">
-            <span className="live-dot" /> VISITOR MANAGEMENT{" "}
-            <span className="eyebrow-separator">/</span> ACCESS REQUESTS
-          </div>
           <h1>Access request</h1>
           <p>Imported request, visitors, and access cards.</p>
         </div>
@@ -165,18 +167,20 @@ export function AccessRequestDetailPage() {
               <Link href="/access-requests" className="back-link">
                 <ArrowLeft size={14} aria-hidden /> All requests
               </Link>
-              <div className="detail-title">
+              <div className="detail-title rc-detail-head">
                 <div>
                   <h2>{record.reference || record.odooId}</h2>
                   <p>{record.companyName || "No organization"}</p>
                 </div>
                 <PrototypeBadge>{record.sourceStatus || "Imported"}</PrototypeBadge>
               </div>
-              <div className="form-actions">
-                <Link href={`/access-requests/batch?request=${record.id}`} className="primary-btn">
-                  Add visitor
-                </Link>
-              </div>
+              {canRegisterVisitors ? (
+                <div className="form-actions">
+                  <Link href={`/access-requests/batch?request=${record.id}`} className="primary-btn">
+                    Add visitor
+                  </Link>
+                </div>
+              ) : null}
               <div className="info-list">
                 {[
                   ["COMPANY", record.companyName || "—"],
@@ -214,142 +218,150 @@ export function AccessRequestDetailPage() {
               {record.visitors.length === 0 ? (
                 <p className="empty">This request has no imported visitors.</p>
               ) : (
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>VISITOR</th>
-                        <th>COMPANY</th>
-                        <th>EMAIL</th>
-                        <th>PHONE</th>
-                        <th>STATUS</th>
-                        <th>ACCESS WINDOW</th>
-                        <th>ARRIVAL</th>
-                        <th>PRE-CHECK-IN</th>
-                        <th>INVITATION</th>
-                        <th>LAST SENT</th>
-                        <th>IDENTITY</th>
-                        <th>QR</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {record.visitors.map((visitor) => (
-                        <tr key={visitor.id}>
-                          <td>
-                            <strong>{visitor.name}</strong>
-                            {visitor.addedLocally ? (
-                              <span className="source-note">Added in Rack Centre</span>
-                            ) : null}
-                          </td>
-                          <td>{visitor.company || "—"}</td>
-                          <td>{visitor.email || "—"}</td>
-                          <td>{visitor.phone || "—"}</td>
-                          <td>
-                            <PrototypeBadge>
-                              {visitStatusLabel(visitor.visitStatus)}
-                            </PrototypeBadge>
-                            <span className="source-note">
-                              Odoo: {odooCheckInLabel(visitor.checkInStatus, visitor.checkInKnown)}
-                            </span>
-                          </td>
-                          <td>
-                            {formatAccessWindow(visitor.windowStart, visitor.windowEnd) ?? "—"}
-                          </td>
-                          <td>
+                <div className="visitor-party">
+                  {record.visitors.map((visitor) => (
+                    <article key={visitor.id} className="visitor-card">
+                      <div className="visitor-card-head">
+                        <div>
+                          <h3>{visitor.name}</h3>
+                          <p>
+                            {[visitor.company, visitor.email, visitor.phone]
+                              .filter(Boolean)
+                              .join(" · ") || "No contact details"}
+                          </p>
+                          {visitor.addedLocally ? (
+                            <span className="source-note">Added in Rack Centre</span>
+                          ) : null}
+                        </div>
+                        <PrototypeBadge>{visitStatusLabel(visitor.visitStatus)}</PrototypeBadge>
+                      </div>
+                      <dl className="visitor-meta">
+                        <div>
+                          <dt>Access window</dt>
+                          <dd>{formatAccessWindow(visitor.windowStart, visitor.windowEnd) ?? "—"}</dd>
+                        </div>
+                        <div>
+                          <dt>Arrival</dt>
+                          <dd>
                             {visitor.arrivalState === "unset"
                               ? "—"
                               : visitor.arrivalState === "allowed"
                                 ? "Within window"
                                 : visitor.arrivalMessage ?? "Outside window"}
-                          </td>
-                          <td>
-                            <PrototypeBadge>
-                              {visitor.preCheckInStatus === "IN_PROGRESS"
-                                ? `${preCheckLabel(visitor.preCheckInStatus)} · ${visitor.preCheckInPercent}%`
-                                : preCheckLabel(visitor.preCheckInStatus)}
-                            </PrototypeBadge>
-                          </td>
-                          <td>
-                            <PrototypeBadge>
-                              {invitationLabel(visitor.invitationEmailStatus)}
-                            </PrototypeBadge>
-                          </td>
-                          <td>{formatWhen(visitor.invitationLastSentAt)}</td>
-                          <td>
-                            <PrototypeBadge>{visitor.identityStatus}</PrototypeBadge>
-                          </td>
-                          <td>{visitor.qrAvailable ? "Ready" : "Not available"}</td>
-                          <td>
-                            <button
-                              type="button"
-                              className="outline-btn"
-                              disabled={linkBusy === visitor.id}
-                              onClick={() => {
-                                if (!requestId) {
-                                  return;
-                                }
-                                const canResend =
-                                  visitor.preCheckInStatus === "IN_PROGRESS" ||
-                                  visitor.preCheckInStatus === "COMPLETED";
-                                setLinkBusy(visitor.id);
-                                setLinkNotice(null);
-                                const action = canResend
-                                  ? resendPreCheckInInvitation(requestId, visitor.id)
-                                  : issuePreCheckInLink(requestId, visitor.id);
-                                void action
-                                  .then((issued) => {
-                                    setLinkNotice(invitationResult(visitor.email, issued.email));
-                                    return load();
-                                  })
-                                  .catch((err: unknown) => {
-                                    setLinkNotice(
-                                      err instanceof ApiError
-                                        ? err.message
-                                        : "The invitation email could not be sent.",
-                                    );
-                                  })
-                                  .finally(() => setLinkBusy(null));
-                              }}
-                            >
-                              {visitor.preCheckInStatus === "IN_PROGRESS" ||
-                              visitor.preCheckInStatus === "COMPLETED"
-                                ? "Resend invitation"
-                                : "Send invitation"}
-                            </button>
-                            {visitor.preCheckInStatus === "IN_PROGRESS" || visitor.preCheckInStatus === "COMPLETED" ? (
-                              <button
-                                type="button"
-                                className="outline-btn"
-                                disabled={linkBusy === visitor.id}
-                                onClick={() => {
-                                  if (!requestId) {
-                                    return;
-                                  }
-                                  setLinkBusy(visitor.id);
-                                  void revokePreCheckInLink(requestId, visitor.id)
-                                    .then(() => {
-                                      setLinkNotice("This invitation link has been revoked.");
-                                      return load();
-                                    })
-                                    .catch((err: unknown) => {
-                                      setLinkNotice(
-                                        err instanceof ApiError
-                                          ? err.message
-                                          : "Could not revoke the invitation link.",
-                                      );
-                                    })
-                                    .finally(() => setLinkBusy(null));
-                                }}
-                              >
-                                Revoke
-                              </button>
-                            ) : null}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Pre-check-in</dt>
+                          <dd>
+                            {visitor.preCheckInStatus === "IN_PROGRESS"
+                              ? `${preCheckLabel(visitor.preCheckInStatus)} · ${visitor.preCheckInPercent}%`
+                              : preCheckLabel(visitor.preCheckInStatus)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Invitation</dt>
+                          <dd>
+                            {invitationLabel(visitor.invitationEmailStatus)}
+                            {visitor.invitationLastSentAt
+                              ? ` · ${formatWhen(visitor.invitationLastSentAt)}`
+                              : ""}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Identity</dt>
+                          <dd>{visitor.identityStatus}</dd>
+                        </div>
+                        <div>
+                          <dt>QR</dt>
+                          <dd>{visitor.qrAvailable ? "Ready" : "Not available"}</dd>
+                        </div>
+                      </dl>
+                      <p className="source-note">
+                        Source arrival: {odooCheckInLabel(visitor.checkInStatus, visitor.checkInKnown)}
+                      </p>
+                      <div className="visitor-actions">
+                        {visitor.visitId ? (
+                          <Link href={`/visits?visit=${visitor.visitId}`} className="outline-btn">
+                            Open visit
+                          </Link>
+                        ) : null}
+                        <Link
+                          href={`/visitors?q=${encodeURIComponent(visitor.name)}`}
+                          className="outline-btn"
+                        >
+                          Profile
+                        </Link>
+                        {canRegisterVisitors ? (
+                        <button
+                          type="button"
+                          className="outline-btn"
+                          disabled={linkBusy === visitor.id}
+                          onClick={() => {
+                            if (!requestId) {
+                              return;
+                            }
+                            const canResend =
+                              visitor.preCheckInStatus === "IN_PROGRESS" ||
+                              visitor.preCheckInStatus === "COMPLETED";
+                            setLinkBusy(visitor.id);
+                            setLinkNotice(null);
+                            const action = canResend
+                              ? resendPreCheckInInvitation(requestId, visitor.id)
+                              : issuePreCheckInLink(requestId, visitor.id);
+                            void action
+                              .then((issued) => {
+                                setLinkNotice(invitationResult(visitor.email, issued.email));
+                                return load();
+                              })
+                              .catch((err: unknown) => {
+                                setLinkNotice(
+                                  err instanceof ApiError
+                                    ? err.message
+                                    : "The invitation email could not be sent.",
+                                );
+                              })
+                              .finally(() => setLinkBusy(null));
+                          }}
+                        >
+                          {visitor.preCheckInStatus === "IN_PROGRESS" ||
+                          visitor.preCheckInStatus === "COMPLETED"
+                            ? "Resend invitation"
+                            : "Send invitation"}
+                        </button>
+                        ) : null}
+                        {canRegisterVisitors &&
+                        (visitor.preCheckInStatus === "IN_PROGRESS" ||
+                        visitor.preCheckInStatus === "COMPLETED") ? (
+                          <button
+                            type="button"
+                            className="outline-btn"
+                            disabled={linkBusy === visitor.id}
+                            onClick={() => {
+                              if (!requestId) {
+                                return;
+                              }
+                              setLinkBusy(visitor.id);
+                              void revokePreCheckInLink(requestId, visitor.id)
+                                .then(() => {
+                                  setLinkNotice("This invitation link has been revoked.");
+                                  return load();
+                                })
+                                .catch((err: unknown) => {
+                                  setLinkNotice(
+                                    err instanceof ApiError
+                                      ? err.message
+                                      : "Could not revoke the invitation link.",
+                                  );
+                                })
+                                .finally(() => setLinkBusy(null));
+                            }}
+                          >
+                            Revoke
+                          </button>
+                        ) : null}
+                      </div>
+                    </article>
+                  ))}
                 </div>
               )}
             </section>
@@ -364,7 +376,7 @@ export function AccessRequestDetailPage() {
               {record.cards.length === 0 ? (
                 <p className="empty">No card number was issued for this request.</p>
               ) : (
-                <div className="table-wrap">
+                <div className="table-wrap table-fit">
                   <table>
                     <thead>
                       <tr>
@@ -395,8 +407,11 @@ export function AccessRequestDetailPage() {
           </div>
 
           <section className="panel content-card">
-            <h2>Sync</h2>
-            <p>Last import recorded for this request.</p>
+            <h2>Import</h2>
+            <p>
+              Last import for this request. Workspace sync history is in{" "}
+              <Link href="/integrations">Integrations</Link>.
+            </p>
             <div className="info-list">
               <div>
                 <small>STATUS</small>
@@ -418,32 +433,20 @@ export function AccessRequestDetailPage() {
             {record.importRuns.length === 0 ? (
               <p className="empty">This request is not linked to a sync run.</p>
             ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>STATUS</th>
-                      <th>TRIGGER</th>
-                      <th>STARTED</th>
-                      <th>FINISHED</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {record.importRuns.map((run) => (
-                      <tr key={run.id}>
-                        <td>
-                          <PrototypeBadge>
-                            {run.status.charAt(0) + run.status.slice(1).toLowerCase()}
-                          </PrototypeBadge>
-                        </td>
-                        <td>{run.trigger.charAt(0) + run.trigger.slice(1).toLowerCase()}</td>
-                        <td>{formatWhen(run.startedAt)}</td>
-                        <td>{formatWhen(run.finishedAt)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <ul className="import-runs">
+                {record.importRuns.map((run) => (
+                  <li key={run.id}>
+                    <PrototypeBadge>
+                      {run.status.charAt(0) + run.status.slice(1).toLowerCase()}
+                    </PrototypeBadge>
+                    <span>
+                      {run.trigger.charAt(0) + run.trigger.slice(1).toLowerCase()} ·{" "}
+                      {formatWhen(run.startedAt)}
+                      {run.finishedAt ? ` – ${formatWhen(run.finishedAt)}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             )}
           </section>
         </div>

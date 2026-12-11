@@ -66,7 +66,28 @@ function visitorName(visitor: { firstName: string; lastName: string }) {
   return `${visitor.firstName} ${visitor.lastName}`;
 }
 
-function MetricCard({ label, value }: { label: string; value: number }) {
+function MetricCard({
+  label,
+  value,
+  rack = false,
+  tone,
+}: {
+  label: string;
+  value: number;
+  rack?: boolean;
+  tone?: "warning" | "danger";
+}) {
+  if (rack) {
+    return (
+      <article className={tone && value > 0 ? `metric-card is-${tone}` : "metric-card"}>
+        <div className="metric-top">
+          <span>{label}</span>
+        </div>
+        <div className="metric-value">{value}</div>
+      </article>
+    );
+  }
+
   return (
     <div className="rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 transition-shadow hover:shadow-sm">
       <p className="text-2xl font-semibold tabular-nums text-[var(--foreground)]">{value}</p>
@@ -95,7 +116,16 @@ function SectionSkeleton({ rows = 4 }: { rows?: number }) {
   );
 }
 
-function EmptyState({ message }: { message: string }) {
+function EmptyState({ title, message }: { title?: string; message: string }) {
+  if (title) {
+    return (
+      <div className="rc-empty">
+        <strong>{title}</strong>
+        <p>{message}</p>
+      </div>
+    );
+  }
+
   return (
     <p className="rounded-md border border-[var(--border)] px-3 py-4 text-center text-xs text-[var(--muted)]">
       {message}
@@ -264,16 +294,44 @@ function DashboardSection({
   subtitle,
   loading,
   isEmpty,
+  emptyTitle,
   emptyMessage,
+  rack = false,
+  tone,
   children,
 }: {
   title: string;
   subtitle?: string;
   loading: boolean;
   isEmpty: boolean;
+  emptyTitle?: string;
   emptyMessage: string;
+  rack?: boolean;
+  tone?: "warning" | "danger";
   children: ReactNode;
 }) {
+  if (rack) {
+    return (
+      <section className={tone ? `panel rc-ops-panel is-${tone}` : "panel rc-ops-panel"}>
+        <div className="panel-header">
+          <div>
+            <h2>{title}</h2>
+            {subtitle ? <p>{subtitle}</p> : null}
+          </div>
+        </div>
+        <div className="rc-ops-body">
+          {loading ? (
+            <SectionSkeleton />
+          ) : isEmpty ? (
+            <EmptyState title={emptyTitle} message={emptyMessage} />
+          ) : (
+            children
+          )}
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className={cn(receptionCard, "flex h-full flex-col")}>
       <div className={receptionCardHeader}>
@@ -383,34 +441,54 @@ export const ReceptionCommandCenter = memo(function ReceptionCommandCenter({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
+      <div className={rackCentre ? "rc-ops-toolbar" : "flex items-start justify-between gap-2"}>
         <div>
-          <h2 className="text-sm font-semibold text-[var(--foreground)]">
-            {rackCentre ? "Today" : "Command center"}
+          <h2 className={rackCentre ? undefined : "text-sm font-semibold text-[var(--foreground)]"}>
+            {rackCentre ? "Live floor" : "Command center"}
           </h2>
-          <p className="text-[11px] text-[var(--muted)]">
-            Today&apos;s operations at a glance
+          <p className={rackCentre ? undefined : "text-[11px] text-[var(--muted)]"}>
+            {rackCentre
+              ? "Arrivals, people on site, and anyone past their expected departure."
+              : "Today's operations at a glance"}
           </p>
         </div>
-        <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className={receptionCompactButton}
-            onClick={() => void loadDashboard()}
-          >
-            Refresh
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className={receptionCompactButton}
-            onClick={() => setAutoRefresh((value) => !value)}
-          >
-            {autoRefresh ? "Auto on" : "Auto off"}
-          </Button>
+        <div className="flex items-center gap-2">
+          {rackCentre ? (
+            <>
+              <button type="button" className="outline-btn" onClick={() => void loadDashboard()}>
+                Refresh
+              </button>
+              <button
+                type="button"
+                className={autoRefresh ? "outline-btn is-active" : "outline-btn"}
+                aria-pressed={autoRefresh}
+                onClick={() => setAutoRefresh((value) => !value)}
+              >
+                {autoRefresh ? "Auto on" : "Auto off"}
+              </button>
+            </>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className={receptionCompactButton}
+                onClick={() => void loadDashboard()}
+              >
+                Refresh
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className={receptionCompactButton}
+                onClick={() => setAutoRefresh((value) => !value)}
+              >
+                {autoRefresh ? "Auto on" : "Auto off"}
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -423,23 +501,43 @@ export const ReceptionCommandCenter = memo(function ReceptionCommandCenter({
       {loading && !dashboard ? (
         <MetricsSkeleton />
       ) : dashboard ? (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-          <MetricCard label="Today arrivals" value={dashboard.metrics.todayArrivals} />
-          <MetricCard label="Checked in now" value={dashboard.metrics.checkedInNow} />
+        <div
+          className={
+            rackCentre
+              ? "metrics rc-ops-metrics"
+              : "grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6"
+          }
+        >
           <MetricCard
-            label="Pending approvals"
-            value={dashboard.metrics.pendingApprovals}
+            rack={rackCentre}
+            label={rackCentre ? "Arrived today" : "Today arrivals"}
+            value={dashboard.metrics.todayArrivals}
           />
           <MetricCard
-            label="Expected (2 hr)"
+            rack={rackCentre}
+            label={rackCentre ? "On site" : "Checked in now"}
+            value={dashboard.metrics.checkedInNow}
+          />
+          <MetricCard
+            rack={rackCentre}
+            label={rackCentre ? "Awaiting approval" : "Pending approvals"}
+            value={dashboard.metrics.pendingApprovals}
+            tone="warning"
+          />
+          <MetricCard
+            rack={rackCentre}
+            label={rackCentre ? "Due in 2 hours" : "Expected (2 hr)"}
             value={dashboard.expectedArrivals.length}
           />
           <MetricCard
-            label="Overdue visitors"
+            rack={rackCentre}
+            label={rackCentre ? "Overdue" : "Overdue visitors"}
             value={dashboard.metrics.overdueVisitors}
+            tone="danger"
           />
           <MetricCard
-            label="Walk-ins awaiting"
+            rack={rackCentre}
+            label={rackCentre ? "Needs a desk" : "Walk-ins awaiting"}
             value={
               dashboard.failedKioskSessions.length +
               dashboard.abandonedRegistrations.length
@@ -467,11 +565,20 @@ export const ReceptionCommandCenter = memo(function ReceptionCommandCenter({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <DashboardSection
-          title="Pending approvals"
-          subtitle="Pre-visit and check-in approvals"
+          rack={rackCentre}
+          title={rackCentre ? "Awaiting approval" : "Pending approvals"}
+          subtitle={rackCentre ? "Visits that still need a decision" : "Pre-visit and check-in approvals"}
           loading={loading && !dashboard}
           isEmpty={!dashboard || dashboard.pendingApprovals.length === 0}
-          emptyMessage="No pending approvals"
+          emptyTitle={rackCentre ? "No one is waiting" : undefined}
+          emptyMessage={
+            rackCentre
+              ? "Visits appear here when a host still needs to clear them."
+              : "No pending approvals"
+          }
+          tone={
+            dashboard && dashboard.pendingApprovals.length > 0 ? "warning" : undefined
+          }
         >
           {dashboard?.pendingApprovals.map((row) => (
             <PendingApprovalRow
@@ -487,11 +594,17 @@ export const ReceptionCommandCenter = memo(function ReceptionCommandCenter({
         </DashboardSection>
 
         <DashboardSection
+          rack={rackCentre}
           title="Expected arrivals"
           subtitle="Starting within the next 2 hours"
           loading={loading && !dashboard}
           isEmpty={!dashboard || dashboard.expectedArrivals.length === 0}
-          emptyMessage="No expected arrivals in the next 2 hours"
+          emptyTitle={rackCentre ? "No arrivals due" : undefined}
+          emptyMessage={
+            rackCentre
+              ? "The next two hours have no expected visitors."
+              : "No expected arrivals in the next 2 hours"
+          }
         >
           {dashboard?.expectedArrivals.map((row) => (
             <VisitRow
@@ -512,11 +625,17 @@ export const ReceptionCommandCenter = memo(function ReceptionCommandCenter({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <DashboardSection
-          title="Currently checked in"
-          subtitle="Visitors on-site right now"
+          rack={rackCentre}
+          title={rackCentre ? "On site" : "Currently checked in"}
+          subtitle={rackCentre ? "Checked in and not yet departed" : "Visitors on-site right now"}
           loading={loading && !dashboard}
           isEmpty={!dashboard || dashboard.currentlyCheckedIn.length === 0}
-          emptyMessage="No visitors currently on-site"
+          emptyTitle={rackCentre ? "No one is on site" : undefined}
+          emptyMessage={
+            rackCentre
+              ? "Checked-in visitors appear here until they leave."
+              : "No visitors currently on-site"
+          }
         >
           {dashboard?.currentlyCheckedIn.map((row) => (
             <VisitRow
@@ -540,11 +659,22 @@ export const ReceptionCommandCenter = memo(function ReceptionCommandCenter({
         </DashboardSection>
 
         <DashboardSection
-          title="Overdue visitors"
-          subtitle="Past expected departure time"
+          rack={rackCentre}
+          title={rackCentre ? "Overdue departures" : "Overdue visitors"}
+          subtitle={
+            rackCentre ? "Still on site after the expected leave time" : "Past expected departure time"
+          }
           loading={loading && !dashboard}
           isEmpty={!dashboard || dashboard.overdueVisitors.length === 0}
-          emptyMessage="No overdue visitors on-site"
+          emptyTitle={rackCentre ? "No overdue departures" : undefined}
+          emptyMessage={
+            rackCentre
+              ? "Everyone on site is still within their expected window."
+              : "No overdue visitors on-site"
+          }
+          tone={
+            dashboard && dashboard.overdueVisitors.length > 0 ? "danger" : undefined
+          }
         >
           {dashboard?.overdueVisitors.map((row) => (
             <VisitRow

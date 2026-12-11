@@ -19,6 +19,7 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   ORG_SUSPENDED: "system",
   DUPLICATE_DETECTED: "system",
   KIOSK_SESSION_FAILED: "system",
+  HSE_COMPLETED: "system",
   visit_approval_required: "approvals",
   visit_approved: "approvals",
   visit_rejected: "approvals",

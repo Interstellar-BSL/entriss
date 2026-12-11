@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 import { RackCentreScreen } from "@/components/rack-centre/screen";
 import { listHse, type HseList, type HseRecord } from "@/lib/api/hse";
@@ -12,14 +13,18 @@ function badgeClass(status: HseRecord["status"]) {
   if (status === "Completed") {
     return "badge positive";
   }
-  if (status === "Expired" || status === "In progress") {
+  if (status === "Expired") {
+    return "badge danger";
+  }
+  if (status === "In progress") {
     return "badge warning";
   }
   return "badge";
 }
 
 export function HseManagementPage() {
-  const [visitor, setVisitor] = useState("");
+  const searchParams = useSearchParams();
+  const [visitor, setVisitor] = useState(searchParams.get("visitor") ?? "");
   const [status, setStatus] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -61,100 +66,117 @@ export function HseManagementPage() {
 
   return (
     <RackCentreScreen
-      section="HSE management"
-      title="HSE management"
-      description="Induction records for this workspace."
+      section="HSE"
+      title="Safety inductions"
+      description="Who still needs the site induction, who is current, and who is about to expire."
     >
-      <div className="metrics">
-        <article className="metric-card">
-          <div className="metric-top"><span>Pending inductions</span></div>
-          <div className="metric-value">{counts?.pending ?? "—"}</div>
-        </article>
-        <article className="metric-card">
-          <div className="metric-top"><span>Completed inductions</span></div>
-          <div className="metric-value">{counts?.completed ?? "—"}</div>
-        </article>
-        <article className="metric-card">
-          <div className="metric-top"><span>Expired inductions</span></div>
-          <div className="metric-value">{counts?.expired ?? "—"}</div>
-        </article>
-        <article className="metric-card">
-          <div className="metric-top"><span>Expiring soon</span></div>
-          <div className="metric-value">{counts?.expiringSoon ?? "—"}</div>
-        </article>
-      </div>
-
-      <section className="panel" style={{ marginTop: 18 }}>
-        <h2>Induction register</h2>
-        <p className="rc-library-summary">
-          {data
-            ? `${data.requirement.title}, version ${data.requirement.courseVersion}. Valid for ${data.requirement.validityDays} days.`
-            : "Site safety induction"}
-        </p>
-        <div className="form-grid">
-          <label className="field">
-            Visitor
-            <input
-              value={visitor}
-              onChange={(event) => setVisitor(event.target.value)}
-              placeholder="Name or company"
-            />
-          </label>
-          <label className="field">
-            Status
-            <select value={status} onChange={(event) => setStatus(event.target.value)}>
-              {STATUSES.map((item) => (
-                <option key={item || "all"} value={item}>
-                  {item || "All statuses"}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            From
-            <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
-          </label>
-          <label className="field">
-            To
-            <input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
-          </label>
+      <div className="hse-stack">
+        <div className="metrics">
+          <article className="metric-card">
+            <div className="metric-top"><span>Still to complete</span></div>
+            <div className="metric-value">{counts?.pending ?? "—"}</div>
+            <div className="metric-foot"><span>Not started or in progress</span></div>
+          </article>
+          <article className="metric-card">
+            <div className="metric-top"><span>Current</span></div>
+            <div className="metric-value">{counts?.completed ?? "—"}</div>
+            <div className="metric-foot"><span>Completed and still valid</span></div>
+          </article>
+          <article className="metric-card">
+            <div className="metric-top"><span>Expired</span></div>
+            <div className="metric-value">{counts?.expired ?? "—"}</div>
+            <div className="metric-foot"><span>Needs a new induction</span></div>
+          </article>
+          <article className="metric-card">
+            <div className="metric-top"><span>Expiring soon</span></div>
+            <div className="metric-value">{counts?.expiringSoon ?? "—"}</div>
+            <div className="metric-foot"><span>Valid, but close to expiry</span></div>
+          </article>
         </div>
-        {error ? <p className="notice alert">{error}</p> : null}
-        {loading ? <p className="empty">Loading induction records…</p> : null}
-        {!loading && data && data.items.length === 0 ? (
-          <p className="empty">No induction records match these filters.</p>
-        ) : null}
-        {!loading && data && data.items.length > 0 ? (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Visitor</th>
-                  <th>Company</th>
-                  <th>Status</th>
-                  <th>Completed</th>
-                  <th>Valid until</th>
-                  <th>Version</th>
-                  <th>Source</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((item) => (
-                  <tr key={item.id}>
-                    <td><strong>{item.visitorName}</strong></td>
-                    <td>{item.company || "—"}</td>
-                    <td><span className={badgeClass(item.status)}>{item.status}</span></td>
-                    <td>{formatDisplayDateTime(item.completedAt) ?? "—"}</td>
-                    <td>{formatDisplayDateTime(item.validUntil) ?? "—"}</td>
-                    <td>{item.courseVersion}</td>
-                    <td>{item.source}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+
+        <section className="panel">
+          <div className="panel-header">
+            <div>
+              <h2>Induction register</h2>
+              <p>
+                {data
+                  ? `${data.requirement.title} · version ${data.requirement.courseVersion} · valid ${data.requirement.validityDays} days`
+                  : "Site safety induction"}
+              </p>
+            </div>
           </div>
-        ) : null}
-      </section>
+          <div className="hse-filters">
+            <label className="field">
+              Visitor
+              <input
+                value={visitor}
+                onChange={(event) => setVisitor(event.target.value)}
+                placeholder="Name or company"
+              />
+            </label>
+            <label className="field">
+              Status
+              <select value={status} onChange={(event) => setStatus(event.target.value)}>
+                {STATUSES.map((item) => (
+                  <option key={item || "all"} value={item}>
+                    {item || "All statuses"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              From
+              <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
+            </label>
+            <label className="field">
+              To
+              <input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
+            </label>
+          </div>
+          {error ? <p className="notice alert">{error}</p> : null}
+          {loading ? <p className="empty">Loading induction records…</p> : null}
+          {!loading && data && data.items.length === 0 ? (
+            <p className="empty">No induction records match these filters.</p>
+          ) : null}
+          {!loading && data && data.items.length > 0 ? (
+            <div className="table-wrap table-fit">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Visitor</th>
+                    <th>Request</th>
+                    <th>Company</th>
+                    <th>Status</th>
+                    <th>Completed</th>
+                    <th>Valid until</th>
+                    <th>Version</th>
+                    <th>Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.items.map((item) => (
+                    <tr key={item.id}>
+                      <td><strong>{item.visitorName}</strong></td>
+                      <td>{item.requestReference || ""}</td>
+                      <td>{item.company || ""}</td>
+                      <td>
+                        <span className={badgeClass(item.status)}>
+                          <span className="badge-dot" />
+                          {item.status}
+                        </span>
+                      </td>
+                      <td>{formatDisplayDateTime(item.completedAt) ?? "—"}</td>
+                      <td>{formatDisplayDateTime(item.validUntil) ?? "—"}</td>
+                      <td>{item.courseVersion}</td>
+                      <td>{item.source}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </section>
+      </div>
     </RackCentreScreen>
   );
 }

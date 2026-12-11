@@ -9,6 +9,7 @@ import {
   HSE_VALIDITY_DAYS,
   addValidityDays,
   hseAllowsCheckIn,
+  hseCompletionNotice,
   hseDisplayStatus,
   type HseDisplayStatus,
   type HseStoredStatus,
@@ -39,6 +40,7 @@ const completionInclude = {
   requirement: { select: { title: true, courseVersion: true, validityDays: true } },
   visitor: { select: { firstName: true, lastName: true, company: true, email: true } },
   completedBy: { select: { name: true } },
+  visit: { select: { odooAccessRequest: { select: { reference: true } } } },
 } as const;
 
 export interface HseRecordView {
@@ -47,6 +49,7 @@ export interface HseRecordView {
   visitorName: string;
   company: string | null;
   visitId: string | null;
+  requestReference: string | null;
   status: HseDisplayStatus;
   courseVersion: string;
   title: string;
@@ -123,6 +126,7 @@ function toView(
     visitorName: personName(row.visitor),
     company: row.visitor.company,
     visitId: row.visitId,
+    requestReference: row.visit?.odooAccessRequest?.reference ?? null,
     status: hseDisplayStatus({
       status: row.status,
       validUntil: row.validity?.validUntil ?? null,
@@ -137,6 +141,13 @@ function toView(
   };
 }
 
+type CompletionFacts = {
+  visitorName: string;
+  requestReference: string | null;
+  completedAt: string | null;
+  expiresAt: string | null;
+};
+
 async function auditHse(input: {
   organizationId: string;
   actorId?: string | null;
@@ -147,7 +158,9 @@ async function auditHse(input: {
   courseVersion: string;
   reason?: string | null;
   eventType: string;
+  facts?: CompletionFacts;
 }) {
+  const facts = input.facts ?? null;
   await writeAuditLog({
     organizationId: input.organizationId,
     actorId: input.actorId ?? null,
@@ -159,6 +172,10 @@ async function auditHse(input: {
       visitId: input.visitId,
       courseVersion: input.courseVersion,
       reason: input.reason ?? null,
+      visitorName: facts?.visitorName ?? null,
+      requestReference: facts?.requestReference ?? null,
+      completedAt: facts?.completedAt ?? null,
+      expiresAt: facts?.expiresAt ?? null,
     },
   });
   if (input.visitId) {
@@ -170,10 +187,66 @@ async function auditHse(input: {
         completionId: input.completionId,
         courseVersion: input.courseVersion,
         reason: input.reason ?? null,
+        visitorName: facts?.visitorName ?? null,
+        requestReference: facts?.requestReference ?? null,
+        completedAt: facts?.completedAt ?? null,
+        expiresAt: facts?.expiresAt ?? null,
       },
-      input.actorId ?? null,
+      input.actorId ?? undefined,
     );
   }
+}
+
+function completionFacts(
+  row: NonNullable<Awaited<ReturnType<typeof latestCompletion>>>,
+): CompletionFacts {
+  return {
+    visitorName: personName(row.visitor),
+    requestReference: row.visit?.odooAccessRequest?.reference ?? null,
+    completedAt: row.completedAt?.toISOString() ?? null,
+    expiresAt: row.validity?.validUntil.toISOString() ?? null,
+  };
+}
+
+async function notifyHseManagers(organizationId: string, completionId: string, facts: CompletionFacts) {
+  const members = await prisma.organizationMember.findMany({
+    where: {
+      organizationId,
+      isActive: true,
+      role: {
+        OR: [
+          { name: { equals: "HSE Manager", mode: "insensitive" } },
+          { slug: { in: ["hse-manager", "hse"] } },
+          { slug: "security" },
+        ],
+      },
+    },
+    select: { userId: true, role: { select: { name: true, slug: true } } },
+  });
+  const namedHse = members.filter(
+    (member) => /hse/i.test(member.role.name) || /hse/i.test(member.role.slug),
+  );
+  const recipients = namedHse.length > 0 ? namedHse : members;
+  const userIds = [...new Set(recipients.map((member) => member.userId))];
+  if (userIds.length === 0) {
+    return [];
+  }
+  const notice = hseCompletionNotice(facts);
+  await prisma.appNotification.createMany({
+    data: userIds.map((userId) => ({
+      organizationId,
+      userId,
+      type: "HSE_COMPLETED",
+      category: "system",
+      title: notice.title,
+      body: notice.body,
+      resourceType: "hse_completion",
+      resourceId: completionId,
+      deliveryKey: `hse-completed:${completionId}:${userId}`,
+    })),
+    skipDuplicates: true,
+  });
+  return userIds;
 }
 
 export async function expireDueHse(organizationId: string, now = new Date()) {
@@ -288,6 +361,7 @@ export async function syncPreCheckInHse(input: {
     },
     include: completionInclude,
   });
+  const facts = completionFacts(completed);
   await auditHse({
     organizationId: input.organizationId,
     action: HSE_AUDIT.completed,
@@ -296,7 +370,9 @@ export async function syncPreCheckInHse(input: {
     visitId: completed.visitId,
     courseVersion: completed.courseVersion,
     eventType: "hse.completed",
+    facts,
   });
+  await notifyHseManagers(input.organizationId, completed.id, facts);
   return completed;
 }
 
@@ -426,13 +502,18 @@ export async function listHseRecords(
       ...(query.visitorId ? { visitorId: query.visitorId } : {}),
       ...(visitor
         ? {
-            visitor: {
-              OR: [
-                { firstName: { contains: visitor, mode: "insensitive" } },
-                { lastName: { contains: visitor, mode: "insensitive" } },
-                { company: { contains: visitor, mode: "insensitive" } },
-              ],
-            },
+            AND: visitor
+              .split(/\s+/)
+              .filter(Boolean)
+              .map((token) => ({
+                visitor: {
+                  OR: [
+                    { firstName: { contains: token, mode: "insensitive" as const } },
+                    { lastName: { contains: token, mode: "insensitive" as const } },
+                    { company: { contains: token, mode: "insensitive" as const } },
+                  ],
+                },
+              })),
           }
         : {}),
       ...(from || to

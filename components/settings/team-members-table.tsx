@@ -8,6 +8,7 @@ import {
   MemberStatusBadge,
 } from "@/components/settings/member-badges";
 import { useActionFeedback } from "@/components/providers/action-feedback-provider";
+import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
@@ -50,6 +51,7 @@ export function TeamMembersTable({
   currentMemberId?: string | null;
 }) {
   const { showSuccess, showError } = useActionFeedback();
+  const rackCentre = useRackCentreVisual();
   const [edit, setEdit] = useState<EditState | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<OrganizationMemberSummary | null>(
@@ -270,6 +272,56 @@ export function TeamMembersTable({
                                 Cancel
                               </Button>
                             </>
+                          ) : rackCentre ? (
+                            <details className="row-menu">
+                              <summary>Actions</summary>
+                              <div>
+                                <button
+                                  type="button"
+                                  disabled={isBusy || isDisabled}
+                                  onClick={() =>
+                                    setEdit({
+                                      memberId: member.id,
+                                      name: member.name ?? "",
+                                      roleId: member.role.id,
+                                    })
+                                  }
+                                >
+                                  Edit role
+                                </button>
+                                {isDisabled ? (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy || isSelf}
+                                    onClick={() => void handleEnable(member.id)}
+                                  >
+                                    Enable
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy || isSelf}
+                                    onClick={() => void handleDisable(member.id)}
+                                  >
+                                    Disable
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={isBusy || isDisabled || isSelf}
+                                  onClick={() => void handleResetPassword(member.id)}
+                                >
+                                  Reset password
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy || isSelf}
+                                  onClick={() => setRemoveTarget(member)}
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            </details>
                           ) : (
                             <>
                               <Button

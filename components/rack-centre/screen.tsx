@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 
 export function RackCentreScreen({
-  section,
   title,
   description,
   actions,
   children,
 }: {
-  section: string;
+  /** Kept so existing screens can still name their section. The title is the page identity. */
+  section?: string;
   title: string;
   description?: string;
   actions?: ReactNode;
@@ -17,12 +17,6 @@ export function RackCentreScreen({
     <div className="rc-screen">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">
-            <span className="live-dot" />
-            Visitor management
-            <span className="eyebrow-separator">/</span>
-            {section}
-          </div>
           <h1>{title}</h1>
           {description ? <p>{description}</p> : null}
         </div>

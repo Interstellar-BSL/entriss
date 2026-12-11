@@ -80,6 +80,7 @@ import {
 import {
   createApprovalRequest,
 } from "./approval.service";
+import { withTransientRetry } from "@/lib/db/transient";
 import { getVisitorById } from "./visitor.service";
 
 function tenantVisitWhere(ctx: TenantContext, visitId?: string) {
@@ -232,10 +233,12 @@ export async function getVisitDetailById(
 ): Promise<VisitDetailWithRelations> {
   requirePermission(ctx, PERMISSIONS.VISITOR_READ);
 
-  const visit = await prisma.visit.findFirst({
-    where: tenantVisitWhere(ctx, visitId),
-    include: visitDetailInclude,
-  });
+  const visit = await withTransientRetry(() =>
+    prisma.visit.findFirst({
+      where: tenantVisitWhere(ctx, visitId),
+      include: visitDetailInclude,
+    }),
+  );
 
   if (!visit) {
     throw new VisitNotFoundError(visitId);

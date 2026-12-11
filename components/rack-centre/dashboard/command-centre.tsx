@@ -5,7 +5,9 @@ import { AccessRequestsWidget } from "@/components/rack-centre/dashboard/access-
 import { ActivityFeed } from "@/components/rack-centre/dashboard/activity-feed";
 import { CommandCentreKpiCards } from "@/components/rack-centre/dashboard/kpi-cards";
 import { VisitorActivityTrend } from "@/components/rack-centre/dashboard/visitor-activity-trend";
+import { getSessionUser } from "@/lib/auth/session";
 import { getCommandCentreData } from "@/lib/rack-centre/command-centre-data";
+import { PERMISSIONS } from "@/lib/rbac/permissions";
 
 const ACTIONS = [
   { href: "/access-requests", label: "Access Requests", hint: "Open the request list", icon: FileText },
@@ -16,6 +18,14 @@ const ACTIONS = [
 
 export async function CommandCentre() {
   const data = await getCommandCentreData();
+  const user = await getSessionUser();
+  const permissions = user?.permissions ?? [];
+  const canRegisterVisitors =
+    permissions.includes(PERMISSIONS.ACCESS_REQUEST_READ) &&
+    permissions.includes(PERMISSIONS.VISITOR_CREATE);
+  const actions = ACTIONS.filter(
+    (action) => action.href !== "/access-requests/batch" || canRegisterVisitors,
+  );
 
   return (
     <div className="command-centre">
@@ -39,7 +49,7 @@ export async function CommandCentre() {
       </div>
 
       <div className="action-grid">
-        {ACTIONS.map((action) => {
+        {actions.map((action) => {
           const Icon = action.icon;
           return (
             <Link href={action.href} key={action.href} className="action-card">

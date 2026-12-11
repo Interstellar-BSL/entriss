@@ -40,8 +40,9 @@ export function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>(
     visibleTabs[0]?.id ?? "organization",
   );
-  const [hseSettings, setHseSettings] = useState(false);
-  const [identitySettings, setIdentitySettings] = useState(false);
+  const [rackSection, setRackSection] = useState<
+    "account" | "organization" | "people" | "locations" | "arrival" | "system"
+  >("account");
 
   const detail = (
     <>
@@ -64,68 +65,65 @@ export function SettingsPage() {
   );
 
   if (rackCentre) {
-    const rackLabels: Record<SettingsTab, string> = {
-      account: "Account",
-      organization: "Organization",
-      team: "User management",
-      branches: "Location management",
-      features: "Feature flags",
-    };
+    const sections: Array<{
+      id: typeof rackSection;
+      label: string;
+      hint: string;
+      visible: boolean;
+    }> = [
+      { id: "account", label: "Account", hint: "Sign-in and security", visible: true },
+      { id: "organization", label: "Organization", hint: "Workspace name and details", visible: true },
+      { id: "people", label: "People", hint: "Who can use this workspace", visible: canManageTeam },
+      { id: "locations", label: "Locations", hint: "Sites used for visits", visible: canManageBranches },
+      {
+        id: "arrival",
+        label: "Arrival requirements",
+        hint: "Induction and identity before entry",
+        visible: true,
+      },
+      { id: "system", label: "System", hint: "Feature flags", visible: canManageFlags },
+    ];
     return (
       <RackCentreScreen
         section="Settings"
-        title="System settings"
-        description="Account, organization, people, locations, HSE, and identity verification."
+        title="Settings"
+        description="Account, workspace, people, and the checks required before a visitor arrives."
       >
         <div className="rc-library">
           <nav aria-label="Settings sections">
-            <p className="section-label">Settings</p>
-            {visibleTabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                className={!hseSettings && !identitySettings && activeTab === tab.id ? "is-active" : undefined}
-                onClick={() => {
-                  setHseSettings(false);
-                  setIdentitySettings(false);
-                  setActiveTab(tab.id);
-                }}
-              >
-                <span>{rackLabels[tab.id]}</span>
-                <span aria-hidden="true">›</span>
-              </button>
-            ))}
-            <button
-              type="button"
-              className={hseSettings ? "is-active" : undefined}
-              onClick={() => {
-                setIdentitySettings(false);
-                setHseSettings(true);
-              }}
-            >
-              <span>HSE settings</span>
-              <span aria-hidden="true">›</span>
-            </button>
-            <button
-              type="button"
-              className={identitySettings ? "is-active" : undefined}
-              onClick={() => {
-                setHseSettings(false);
-                setIdentitySettings(true);
-              }}
-            >
-              <span>Identity verification</span>
-              <span aria-hidden="true">›</span>
-            </button>
+            <p className="section-label">Workspace</p>
+            {sections
+              .filter((section) => section.visible)
+              .map((section) => (
+                <button
+                  key={section.id}
+                  type="button"
+                  className={rackSection === section.id ? "catalog-item is-active" : "catalog-item"}
+                  onClick={() => setRackSection(section.id)}
+                >
+                  <span>
+                    <strong>{section.label}</strong>
+                    <small>{section.hint}</small>
+                  </span>
+                </button>
+              ))}
           </nav>
-          <section className="panel">
-            {identitySettings ? (
-              <IdentitySettingsPanel canEdit={canEditOrg} />
-            ) : hseSettings ? (
-              <HseSettingsPanel canEdit={canEditOrg} />
-            ) : (
-              detail
-            )}
+          <section className="panel settings-detail">
+            <div key={rackSection} className="rc-panel-swap">
+            {rackSection === "account" ? <AccountSecurityPanel /> : null}
+            {rackSection === "organization" ? <OrgSettingsForm canEdit={canEditOrg} /> : null}
+            {rackSection === "people" && canManageTeam ? <TeamPanel /> : null}
+            {rackSection === "locations" && canManageBranches ? <BranchSettingsIndex /> : null}
+            {rackSection === "arrival" ? (
+              <div className="arrival-policy">
+                <h2>Visitor arrival policy</h2>
+                <p>What must be true before a visitor can be issued a QR and checked in.</p>
+                <IdentitySettingsPanel canEdit={canEditOrg} />
+                <HseSettingsPanel canEdit={canEditOrg} />
+              </div>
+            ) : null}
+            {rackSection === "system" && canManageFlags ? <FeatureFlagsPanel /> : null}
+            </div>
           </section>
         </div>
       </RackCentreScreen>

@@ -1,11 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ActivityViewer } from "@/components/activity/activity-viewer";
 import { Drawer } from "@/components/ui/drawer";
 import { VisitorPreCheckInStatus } from "@/components/rack-centre/precheckin/visitor-precheck-status";
-import { useRackCentreVisual } from "@/components/rack-centre/visual";
+import { PrototypeBadge, useRackCentreVisual } from "@/components/rack-centre/visual";
 import { Visitor360Overview } from "@/components/visitors/visitor-360-overview";
 import { VisitorDocumentsPanel } from "@/components/visitors/visitor-documents-panel";
 import { VisitorIdentityPanel } from "@/components/visitors/visitor-identity-panel";
@@ -169,13 +170,163 @@ export function VisitorProfileDrawer({
   const fullName = `${visitor.firstName} ${visitor.lastName}`;
   const initials = `${visitor.firstName.charAt(0)}${visitor.lastName.charAt(0)}`.toUpperCase();
 
+  if (rackCentre) {
+    const visitQuery = encodeURIComponent(visitor.email || fullName);
+    return (
+      <Drawer
+        open={open}
+        onClose={onClose}
+        header={<h2 className="sr-only">{fullName}</h2>}
+        className="rc-detail w-full max-w-none"
+        overlayClassName="rc-workspace-drawer"
+      >
+        <div className="rc-profile-page">
+          <section className="panel rc-profile-hero rc-detail-head">
+            <div className="rc-identity">
+              <span className="rc-avatar" aria-hidden="true">
+                {initials}
+              </span>
+              <div>
+                <h2>{fullName}</h2>
+                <p>{visitor.company || "No company on file"}</p>
+                <span className={isCheckedIn ? "badge positive" : "badge"}>
+                  <span className="badge-dot" />
+                  {isCheckedIn ? "On site" : "Not on site"}
+                </span>
+              </div>
+            </div>
+            <div className="visitor-actions">
+              <Link href={`/visits?q=${visitQuery}`} className="primary-btn">
+                Visit history
+              </Link>
+            </div>
+          </section>
+          <section className="panel visit-facts">
+            <h3>Contact</h3>
+            <dl className="rc-fields">
+              {visitor.email ? (
+                <div>
+                  <dt>Email</dt>
+                  <dd>{visitor.email}</dd>
+                </div>
+              ) : null}
+              {visitor.phone ? (
+                <div>
+                  <dt>Phone</dt>
+                  <dd>{visitor.phone}</dd>
+                </div>
+              ) : null}
+              <div>
+                <dt>Profile</dt>
+                <dd>{visitor.isActive === false ? "Inactive" : "Active"}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <div className="rc-readiness">
+            <article className="metric-card rc-status-fact">
+              <span>Presence</span>
+              <PrototypeBadge>{isCheckedIn ? "On site" : "Away"}</PrototypeBadge>
+              <p>{isCheckedIn ? "A visit is checked in" : "No open check-in"}</p>
+            </article>
+            <article className="metric-card rc-status-fact">
+              <span>Identity</span>
+              <PrototypeBadge>{identity?.status ?? "Not started"}</PrototypeBadge>
+              <p>
+                {identity?.provider
+                  ? `${identity.provider}${identity.checkedAt ? ` · ${formatDisplayDateTime(identity.checkedAt)}` : ""}`
+                  : "No verification on file"}
+              </p>
+            </article>
+            <article className="metric-card rc-status-fact">
+              <span>HSE</span>
+              <PrototypeBadge>{currentHse?.status ?? "Not started"}</PrototypeBadge>
+              <p>
+                {currentHse?.validUntil
+                  ? `Valid until ${formatDisplayDateTime(currentHse.validUntil)}`
+                  : "No induction expiry"}
+              </p>
+            </article>
+          </div>
+
+          <section className="panel content-card">
+            <h2>Pre-check-in</h2>
+            <p>Invitation progress for the access requests that name this visitor.</p>
+            <VisitorPreCheckInStatus visitorId={visitor.id} />
+          </section>
+
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <h2>Safety induction</h2>
+                <p>
+                  {currentHse
+                    ? `Latest record ${currentHse.status.toLowerCase()}${
+                        currentHse.completedAt
+                          ? `, completed ${formatDisplayDateTime(currentHse.completedAt)}`
+                          : ""
+                      }.`
+                    : "No induction has been started."}
+                </p>
+              </div>
+            </div>
+            {hseHistory.length === 0 ? (
+              <p className="empty">Induction history will appear after the visitor starts HSE.</p>
+            ) : (
+              <div className="table-wrap table-fit">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Status</th>
+                      <th>Completed</th>
+                      <th>Valid until</th>
+                      <th>Version</th>
+                      <th>By</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {hseHistory.map((item) => (
+                      <tr key={item.id}>
+                        <td>{item.status}</td>
+                        <td>{formatDisplayDateTime(item.completedAt) ?? "—"}</td>
+                        <td>{formatDisplayDateTime(item.validUntil) ?? "—"}</td>
+                        <td>{item.courseVersion}</td>
+                        <td>{item.completedBy || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {identity?.reference ? (
+            <section className="panel content-card">
+              <h2>Identity reference</h2>
+              <p>The check reference is kept. The identity number is not stored.</p>
+              <dl className="rc-fields">
+                <div>
+                  <dt>Reference</dt>
+                  <dd>{identity.reference}</dd>
+                </div>
+                <div>
+                  <dt>Checked</dt>
+                  <dd>{formatDisplayDateTime(identity.checkedAt) ?? "—"}</dd>
+                </div>
+              </dl>
+            </section>
+          ) : null}
+        </div>
+      </Drawer>
+    );
+  }
+
   return (
     <Drawer
       open={open}
       onClose={onClose}
-      title={rackCentre ? undefined : fullName}
-      className={rackCentre ? "rc-detail w-full max-w-none" : "max-w-2xl"}
-      overlayClassName={rackCentre ? "rc-workspace-drawer" : undefined}
+      title={fullName}
+      className="max-w-2xl"
     >
       <div className="space-y-4">
         {rackCentre ? (

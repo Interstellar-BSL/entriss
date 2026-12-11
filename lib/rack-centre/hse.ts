@@ -1,3 +1,5 @@
+import { formatDisplayDateTime } from "@/lib/datetime/display";
+
 export const HSE_REQUIREMENT_CODE = "SITE_INDUCTION";
 export const HSE_REQUIREMENT_TITLE = "Site safety induction";
 export const HSE_COURSE_VERSION = "1";
@@ -70,6 +72,28 @@ export function addValidityDays(from: Date, days: number): Date {
   const until = new Date(from.getTime());
   until.setUTCDate(until.getUTCDate() + days);
   return until;
+}
+
+export function hseCompletionNotice(input: {
+  visitorName: string;
+  requestReference: string | null;
+  completedAt: string | null;
+  expiresAt: string | null;
+}) {
+  const completed = formatDisplayDateTime(input.completedAt);
+  const expires = formatDisplayDateTime(input.expiresAt);
+
+  return {
+    title: "Induction completed",
+    body: [
+      input.visitorName,
+      input.requestReference,
+      completed ? `Completed ${completed}` : null,
+      expires ? `Expires ${expires}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  };
 }
 
 export function isExpiringSoon(validUntil: Date | null, now: Date, withinDays = HSE_EXPIRING_SOON_DAYS) {

@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, RefreshCw, Search } from "lucide-react";
+import { Search } from "lucide-react";
 
 import { PrototypeBadge, PrototypePager } from "@/components/rack-centre/visual";
 import { formatAccessDate } from "@/components/rack-centre/widgets";
@@ -10,7 +11,6 @@ import {
   listAccessRequests,
   type AccessRequestSummary,
 } from "@/lib/api/access-requests";
-import { runOdooSync, type OdooManualSyncResult } from "@/lib/api/odoo-sync";
 import { ApiError } from "@/lib/api/client";
 
 const PAGE_SIZE = 25;
@@ -24,7 +24,7 @@ function toRangeIso(day: string, endOfDay: boolean) {
   return new Date(`${day}${time}`).toISOString();
 }
 
-export function AccessRequestsPage({ canSync = false }: { canSync?: boolean }) {
+export function AccessRequestsPage({ showIntegrations = false }: { showIntegrations?: boolean }) {
   const router = useRouter();
   const [items, setItems] = useState<AccessRequestSummary[]>([]);
   const [total, setTotal] = useState(0);
@@ -37,9 +37,6 @@ export function AccessRequestsPage({ canSync = false }: { canSync?: boolean }) {
   const [dateTo, setDateTo] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [syncing, setSyncing] = useState(false);
-  const [syncError, setSyncError] = useState<string | null>(null);
-  const [syncResult, setSyncResult] = useState<OdooManualSyncResult | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -79,27 +76,6 @@ export function AccessRequestsPage({ canSync = false }: { canSync?: boolean }) {
     void load();
   }, [load]);
 
-  async function runSync() {
-    setSyncing(true);
-    setSyncError(null);
-    try {
-      const result = await runOdooSync();
-      setSyncResult(result);
-      if (page !== 1) {
-        setPage(1);
-      } else {
-        await load();
-      }
-    } catch (err) {
-      setSyncResult(null);
-      setSyncError(
-        err instanceof ApiError ? err.message : "Could not sync access requests.",
-      );
-    } finally {
-      setSyncing(false);
-    }
-  }
-
   const filtered = Boolean(reference || organization || dateFrom || dateTo);
 
   function clearFilters() {
@@ -116,64 +92,30 @@ export function AccessRequestsPage({ canSync = false }: { canSync?: boolean }) {
     <>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">
-            <span className="live-dot" /> VISITOR MANAGEMENT{" "}
-            <span className="eyebrow-separator">/</span> ACCESS REQUESTS
-          </div>
           <h1>Access requests</h1>
-          <p>Review approved requests imported from Rack Centre Odoo.</p>
+          <p>Approved visits for this site. Open a request to see its visitors and their visits.</p>
         </div>
         <div className="heading-actions">
-          {canSync ? (
-            <button
-              type="button"
-              className="primary-btn"
-              onClick={() => void runSync()}
-              disabled={syncing || loading}
-            >
-              <RefreshCw size={16} aria-hidden />
-              {syncing ? "Syncing…" : "Run Sync"}
-            </button>
+          {showIntegrations ? (
+            <Link href="/integrations" className="outline-btn">
+              Integrations
+            </Link>
           ) : null}
-          <button
-            type="button"
-            className="outline-btn"
-            onClick={() => void load()}
-            disabled={loading || syncing}
-          >
+          <button type="button" className="outline-btn" onClick={() => void load()} disabled={loading}>
             Refresh
           </button>
         </div>
       </div>
 
-      {syncError ? (
-        <p className="notice alert" role="alert">
-          {syncError}
-        </p>
-      ) : null}
-      {syncResult ? (
-        <div className="notice" role="status">
-          <p>
-            Processed {syncResult.processedCount}. Succeeded {syncResult.successCount}. Failed{" "}
-            {syncResult.failureCount}.
-          </p>
-          {syncResult.warnings.length > 0 ? (
-            <ul>
-              {syncResult.warnings.slice(0, 8).map((warning) => (
-                <li key={warning}>{warning}</li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
-
-      <section className="panel">
+      <section className="panel access-register">
         <div className="toolbar">
           <div>
-            <h2 className="table-title">All requests</h2>
-            <p className="table-subtitle">Select a request to review it</p>
+            <h2 className="table-title">Request register</h2>
+            <p className="table-subtitle">
+              {total === 0 ? "No requests in view" : `${total} requests`}
+            </p>
           </div>
-          <div className="filter-group">
+          <div className="filter-group request-filters">
             <label className="search-box">
               <Search size={15} aria-hidden />
               <input
@@ -237,67 +179,62 @@ export function AccessRequestsPage({ canSync = false }: { canSync?: boolean }) {
           <p className="empty">
             {filtered
               ? "No access requests match those filters."
-              : "Imported Odoo requests will appear here."}
+              : "Imported requests will appear here."}
           </p>
         ) : null}
         {!loading && !error && items.length > 0 ? (
           <>
-            <div className="table-wrap">
+            <div className="table-wrap table-fit">
               <table>
+                <colgroup>
+                  <col style={{ width: "18%" }} />
+                  <col style={{ width: "22%" }} />
+                  <col style={{ width: "16%" }} />
+                  <col style={{ width: "18%" }} />
+                  <col style={{ width: "8%" }} />
+                  <col style={{ width: "10%" }} />
+                  <col style={{ width: "8%" }} />
+                </colgroup>
                 <thead>
                   <tr>
-                    <th>REQUEST ID</th>
-                    <th>COMPANY</th>
-                    <th>HOST</th>
-                    <th>VISIT DATE</th>
-                    <th>LOCATION</th>
-                    <th title="Approved in Odoo / on this request">VISITORS</th>
-                    <th>STATUS</th>
-                    <th>
-                      <span className="sr-only">Action</span>
-                    </th>
+                    <th>Reference</th>
+                    <th>Organization</th>
+                    <th>Host</th>
+                    <th>Visit date</th>
+                    <th>Visitors</th>
+                    <th>Status</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="clickable"
-                      onClick={() => router.push(`/access-requests/${item.id}`)}
-                    >
-                      <td>
-                        <button
-                          type="button"
-                          className="table-link"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            router.push(`/access-requests/${item.id}`);
-                          }}
-                        >
-                          {item.reference || item.odooId}
-                        </button>
-                      </td>
-                      <td>
-                        <strong>{item.companyName || "—"}</strong>
-                      </td>
-                      <td>{item.hostLabel || "—"}</td>
-                      <td>{formatAccessDate(item.windowStart) ?? "—"}</td>
-                      <td>
-                        <span className="location-tag">{item.locationCode || "—"}</span>
-                      </td>
-                      <td>
-                        {item.originalVisitorCount} / {item.visitorCount}
-                      </td>
-                      <td>
-                        <PrototypeBadge>{item.sourceStatus || "Imported"}</PrototypeBadge>
-                      </td>
-                      <td>
-                        <span className="text-action">
-                          View <ArrowRight size={14} aria-hidden />
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                  {items.map((item) => {
+                    const href = `/access-requests/${item.id}`;
+                    return (
+                      <tr key={item.id} className="clickable" onClick={() => router.push(href)}>
+                        <td>
+                          <strong>{item.reference || item.odooId}</strong>
+                        </td>
+                        <td>{item.companyName || "—"}</td>
+                        <td>{item.hostLabel || "—"}</td>
+                        <td>{formatAccessDate(item.windowStart) ?? "—"}</td>
+                        <td>
+                          {item.originalVisitorCount} / {item.visitorCount}
+                        </td>
+                        <td>
+                          <PrototypeBadge>{item.sourceStatus || "Imported"}</PrototypeBadge>
+                        </td>
+                        <td>
+                          <Link
+                            href={href}
+                            className="text-action"
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            Open
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

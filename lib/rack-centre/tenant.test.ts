@@ -18,10 +18,8 @@ describe("Rack Centre tenant isolation", () => {
   });
 
   it("keeps Rack Centre POC out of customer feature-flag management", () => {
-    assert.equal(
-      CUSTOMER_FEATURE_FLAG_DEFINITIONS.some((flag) => flag.key === FEATURE_FLAGS.RACK_CENTRE_POC),
-      false,
-    );
+    const customerKeys: string[] = CUSTOMER_FEATURE_FLAG_DEFINITIONS.map((flag) => flag.key);
+    assert.equal(customerKeys.includes(FEATURE_FLAGS.RACK_CENTRE_POC), false);
   });
 
   it("omits Rack Centre settings and the flag for another organization", () => {

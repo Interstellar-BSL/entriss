@@ -168,6 +168,16 @@ export function VisitsPage() {
   }, [loadVisits]);
 
   useEffect(() => {
+    const query = searchParams.get("q");
+    if (!query) {
+      return;
+    }
+    setSearchInput(query);
+    setSearchQuery(query);
+    setPage(1);
+  }, [searchParams]);
+
+  useEffect(() => {
     const visitId = searchParams.get("visit");
     const tab = searchParams.get("tab");
 
@@ -344,7 +354,11 @@ export function VisitsPage() {
         <div className="page-heading">
           <div>
             <h1>Visits</h1>
-            <p>Visits linked to Rack Centre access requests.</p>
+            <p>
+              Individual visits for this site. Open them from a{" "}
+              <Link href="/visitors">visitor profile</Link> or an{" "}
+              <Link href="/access-requests">access request</Link>.
+            </p>
           </div>
         </div>
         {actionToast ? (

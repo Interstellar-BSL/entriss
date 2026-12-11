@@ -1,13 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSession } from "next-auth/react";
 
 import { VisitApprovalPanel } from "@/components/visits/visit-approval-panel";
 import { ActivityViewer } from "@/components/activity/activity-viewer";
 import { VisitOverrideModal, type VisitOverrideKind } from "@/components/reception/visit-override-modal";
 import { VisitDetailsCheckInTab } from "@/components/visits/visit-details-checkin-tab";
-import { VisitDetailsOverviewTab } from "@/components/visits/visit-details-overview-tab";
+import {
+  VisitDetailsOverviewTab,
+  VisitJourneyActions,
+} from "@/components/visits/visit-details-overview-tab";
 import { VisitTimeline } from "@/components/visits/visit-timeline";
 import { StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,6 +43,101 @@ const BASE_TABS: Array<{ id: DrawerTab; label: string }> = [
   { id: "activity", label: "Activity" },
   { id: "audit", label: "Audit" },
 ];
+
+const RACK_TAB_LABEL: Partial<Record<DrawerTab, string>> = {
+  overview: "Journey",
+  checkin: "Arrival",
+  activity: "Activity",
+  audit: "Record",
+  approval: "Approval",
+};
+
+const JOURNEY_STEPS = [
+  { key: "scheduled", label: "Scheduled" },
+  { key: "cleared", label: "Cleared" },
+  { key: "arrived", label: "Arrived" },
+  { key: "onsite", label: "On site" },
+  { key: "departed", label: "Departed" },
+] as const;
+
+function journeyCursor(status: string) {
+  switch (status) {
+    case "PENDING":
+    case "REJECTED":
+      return 1;
+    case "APPROVED":
+      return 2;
+    case "CHECKED_IN":
+      return 3;
+    case "CHECKED_OUT":
+      return 4;
+    default:
+      return 0;
+  }
+}
+
+function journeyTone(status: string, index: number) {
+  if (status === "REJECTED" && index === 1) {
+    return "blocked";
+  }
+  if (status === "CANCELLED" && index > 0) {
+    return "wait";
+  }
+  const cursor = journeyCursor(status);
+  if (status === "CHECKED_OUT") {
+    return index <= cursor ? "done" : "wait";
+  }
+  if (index < cursor) {
+    return "done";
+  }
+  if (index === cursor) {
+    return "current";
+  }
+  return "wait";
+}
+
+function VisitJourney({
+  visit,
+  actions,
+}: {
+  visit: VisitDetail;
+  actions?: ReactNode;
+}) {
+  const name = `${visit.visitor.firstName} ${visit.visitor.lastName}`.trim();
+  const rackCentre = useRackCentreVisual();
+  const when = visit.scheduledAt
+    ? new Intl.DateTimeFormat("en", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(new Date(visit.scheduledAt))
+    : "Walk-in";
+
+  return (
+    <section className={rackCentre ? "panel visit-journey rc-detail-head" : "panel visit-journey"}>
+      <div className="visit-journey-head">
+        <div>
+          {rackCentre ? null : <p className="section-label">Visit journey</p>}
+          <h2>{name}</h2>
+          <p>
+            {[visit.visitor.company, visit.branch.name, when].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        <div className="visit-journey-tools">
+          <StatusBadge status={visit.status} />
+          {actions}
+        </div>
+      </div>
+      <ol className="journey-rail" aria-label="Visit progress">
+        {JOURNEY_STEPS.map((step, index) => (
+          <li key={step.key} data-tone={journeyTone(visit.status, index)}>
+            <span>{index + 1}</span>
+            {step.label}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
 
 function VisitDetailsHeader({ visit }: { visit: VisitDetail }) {
   return (
@@ -308,7 +406,17 @@ export function VisitDetailsDrawer({
           : "w-full max-w-full sm:w-[70vw] sm:max-w-[1000px] sm:min-w-[480px]"
       }
       overlayClassName={rackCentre ? "rc-workspace-drawer" : undefined}
-      header={visit ? <VisitDetailsHeader visit={visit} /> : undefined}
+      header={
+        rackCentre ? (
+          <h2 className="sr-only">
+            {visit
+              ? `${visit.visitor.firstName} ${visit.visitor.lastName}`
+              : "Visit"}
+          </h2>
+        ) : visit ? (
+          <VisitDetailsHeader visit={visit} />
+        ) : undefined
+      }
       title={rackCentre ? undefined : "Visit details"}
     >
       {loading ? <LoadingState variant="panel" /> : null}
@@ -322,6 +430,27 @@ export function VisitDetailsDrawer({
 
       {!loading && !error && visit ? (
         <div className="space-y-4">
+          {rackCentre ? (
+            <VisitJourney
+              visit={visit}
+              actions={
+                <VisitJourneyActions
+                  visit={visit}
+                  actionLoading={actionLoading}
+                  showApprovalTab={showApprovalTab}
+                  onCheckIn={() => void handleCheckIn()}
+                  onCheckOut={() => void handleCheckOut()}
+                  onGenerateQr={onGenerateQr}
+                  onPrintBadge={onPrintBadge}
+                  onReviewApproval={() => setTab("approval")}
+                  canForceCheckIn={canForceCheckIn}
+                  canForceCheckOut={canForceCheckOut}
+                  onForceCheckIn={() => setOverrideKind("force-check-in")}
+                  onForceCheckOut={() => setOverrideKind("force-check-out")}
+                />
+              }
+            />
+          ) : null}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
             <div className={rackCentre ? "rc-underline-tabs" : "flex flex-wrap gap-1"}>
               {visibleTabs.map((entry) => (
@@ -340,7 +469,7 @@ export function VisitDetailsDrawer({
                     rackCentre && tab === entry.id && "is-active",
                   )}
                 >
-                  {entry.label}
+                  {rackCentre ? RACK_TAB_LABEL[entry.id] ?? entry.label : entry.label}
                 </button>
               ))}
             </div>
@@ -350,16 +479,27 @@ export function VisitDetailsDrawer({
                   Updated {formatRelativeTime(lastUpdatedAt)}
                 </span>
               ) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                loading={actionLoading}
-                disabled={actionLoading}
-                onClick={() => void refreshVisit()}
-              >
-                Refresh
-              </Button>
+              {rackCentre ? (
+                <button
+                  type="button"
+                  className="outline-btn"
+                  disabled={actionLoading}
+                  onClick={() => void refreshVisit()}
+                >
+                  {actionLoading ? "Refreshing" : "Refresh"}
+                </button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  loading={actionLoading}
+                  disabled={actionLoading}
+                  onClick={() => void refreshVisit()}
+                >
+                  Refresh
+                </Button>
+              )}
             </div>
           </div>
 
@@ -369,6 +509,7 @@ export function VisitDetailsDrawer({
             </p>
           ) : null}
 
+          <div key={tab} className={rackCentre ? "rc-panel-swap" : undefined}>
           {tab === "overview" ? (
             <VisitDetailsOverviewTab
               visit={visit}
@@ -429,6 +570,7 @@ export function VisitDetailsDrawer({
               </div>
             </section>
           ) : null}
+          </div>
         </div>
       ) : null}
 

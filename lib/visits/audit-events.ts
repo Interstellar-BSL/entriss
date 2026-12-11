@@ -1,3 +1,4 @@
+import { hseCompletionNotice } from "@/lib/rack-centre/hse";
 import type { VisitEventRecord } from "@/lib/services/internal/visit-include";
 import type { VisitTimelineEntry } from "@/lib/visits/types";
 
@@ -119,6 +120,16 @@ function eventDetail(
 
   if (typeof payload.summary === "string" && payload.summary.trim()) {
     parts.push(payload.summary);
+  }
+
+  if (type === "hse.completed") {
+    return hseCompletionNotice({
+      visitorName: typeof payload.visitorName === "string" ? payload.visitorName : "Visitor",
+      requestReference:
+        typeof payload.requestReference === "string" ? payload.requestReference : null,
+      completedAt: typeof payload.completedAt === "string" ? payload.completedAt : null,
+      expiresAt: typeof payload.expiresAt === "string" ? payload.expiresAt : null,
+    }).body;
   }
 
   if (typeof payload.reason === "string" && payload.reason.trim()) {

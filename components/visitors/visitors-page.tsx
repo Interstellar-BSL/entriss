@@ -218,7 +218,10 @@ export function VisitorsPage() {
         <div className="page-heading">
           <div>
             <h1>Visitors</h1>
-            <p>Search visitor profiles associated with Rack Centre access requests.</p>
+            <p>
+              Profiles for this site. Open a person for their record, or review the{" "}
+              <Link href="/visits">visit register</Link>.
+            </p>
           </div>
         </div>
         <section className="panel">

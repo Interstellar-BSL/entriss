@@ -38,25 +38,20 @@ export function HseSettingsPanel({ canEdit }: { canEdit: boolean }) {
   }
 
   return (
-    <>
-      <h2>HSE settings</h2>
-      <p className="rc-library-summary">
-        The current course is the site safety induction, version 1, valid for 365 days.
-        Training content, scores, and site-specific courses are not available yet.
-      </p>
-      {loading ? <p className="empty">Loading HSE settings…</p> : null}
-      {!loading ? (
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={required}
-            disabled={!canEdit || saving}
-            onChange={(event) => void save(event.target.checked)}
-          />
-          Require a valid HSE induction before check-in
-        </label>
-      ) : null}
+    <label className="policy-row">
+      <span>
+        <strong>HSE required</strong>
+        <small>Site safety induction, version 1. Induction validity is 365 days.</small>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label="HSE required"
+        checked={required}
+        disabled={!canEdit || saving || loading}
+        onChange={(event) => void save(event.target.checked)}
+      />
       {message ? <p className="notice">{message}</p> : null}
-    </>
+    </label>
   );
 }

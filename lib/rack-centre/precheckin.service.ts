@@ -545,6 +545,22 @@ export async function completePreCheckIn(
       lastSavedAt: now,
     },
   });
+  try {
+    await writeAuditLog({
+      organizationId: row.organizationId,
+      action: "PRECHECKIN_COMPLETED",
+      resourceType: "pre_check_in",
+      resourceId: row.id,
+      metadata: {
+        visitorId: row.visitorId,
+        visitorName: personName(visitor),
+        reference,
+        visitId: projected.visitId,
+      },
+    });
+  } catch (error) {
+    console.error("[precheckin] completion audit failed", error);
+  }
   await attachCompletionQr(row);
   const refreshed = await findByToken(token);
   return { ok: true, view: await present(refreshed ?? row, now) };
@@ -608,6 +624,7 @@ export async function issuePreCheckInInvitation(
   requestVisitorId: string,
 ) {
   requirePermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ);
+  requirePermission(ctx, PERMISSIONS.VISITOR_CREATE);
   const enabled = await isRackCentrePocEnabled(ctx.organizationId);
   if (!enabled) {
     throw new ServiceError(
@@ -721,6 +738,7 @@ export async function resendPreCheckInInvitation(
   requestVisitorId: string,
 ) {
   requirePermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ);
+  requirePermission(ctx, PERMISSIONS.VISITOR_CREATE);
   const enabled = await isRackCentrePocEnabled(ctx.organizationId);
   if (!enabled) {
     throw new ServiceError(
@@ -783,6 +801,7 @@ export async function revokePreCheckInInvitation(
   requestVisitorId: string,
 ) {
   requirePermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ);
+  requirePermission(ctx, PERMISSIONS.VISITOR_CREATE);
   const enabled = await isRackCentrePocEnabled(ctx.organizationId);
   if (!enabled) {
     throw new ServiceError(
