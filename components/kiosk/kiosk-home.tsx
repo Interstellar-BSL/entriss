@@ -2,7 +2,10 @@
 
 import { QrCode, Search, UserPlus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useState } from "react";
 
+import { useRackCentreVisual } from "@/components/rack-centre/visual";
+import { RackCentreScreen } from "@/components/rack-centre/screen";
 import type { KioskScreen } from "@/components/kiosk/kiosk-shell";
 import { KioskLogo, type KioskBranding } from "@/components/kiosk/kiosk-branding";
 import { KioskDateTime } from "@/components/kiosk/kiosk-datetime";
@@ -68,12 +71,16 @@ export function KioskHome({
   allowWalkIns = true,
   qrEnabled = true,
   onSelect,
+  onSearch,
 }: {
   branding: KioskBranding;
   allowWalkIns?: boolean;
   qrEnabled?: boolean;
   onSelect: (screen: KioskScreen) => void;
+  onSearch?: (query: string) => void;
 }) {
+  const rackCentre = useRackCentreVisual();
+  const [query, setQuery] = useState("");
   const visibleOptions = OPTIONS.filter((option) => {
     if (option.id === "register" && !allowWalkIns) {
       return false;
@@ -90,6 +97,61 @@ export function KioskHome({
   const subtitle =
     branding.welcomeMessage?.trim() ||
     "Please choose how you would like to check in";
+
+  if (rackCentre) {
+    return (
+      <RackCentreScreen
+        section="Self check-in"
+        title="Self-service check-in"
+        description="Find a visitor and continue their arrival."
+      >
+        <section className="panel rc-kiosk-search">
+          <h2>Find a visitor to check in</h2>
+          <p>Search by name, email, or phone. The existing check-in steps follow from here.</p>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const trimmed = query.trim();
+              if (!trimmed) {
+                return;
+              }
+              if (onSearch) {
+                onSearch(trimmed);
+                return;
+              }
+              onSelect("booking");
+            }}
+          >
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Name, email, or phone"
+              aria-label="Find a visitor"
+            />
+            <button type="submit" className="primary-btn">
+              Search
+            </button>
+          </form>
+          <div className="rc-kiosk-actions">
+            {qrEnabled ? (
+              <button type="button" className="outline-btn" onClick={() => onSelect("qr")}>
+                Scan QR
+              </button>
+            ) : null}
+            {allowWalkIns ? (
+              <button type="button" className="outline-btn" onClick={() => onSelect("register")}>
+                New visitor
+              </button>
+            ) : null}
+          </div>
+          <p className="rc-kiosk-note">
+            Camera capture stays in the check-in steps. Identity providers and facility access
+            systems are not connected.
+          </p>
+        </section>
+      </RackCentreScreen>
+    );
+  }
 
   return (
     <div className={cn("flex h-full min-h-0 flex-1 flex-col", kioskPageGradient)}>

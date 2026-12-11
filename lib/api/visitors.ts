@@ -197,6 +197,21 @@ export async function getVisitorInsights(visitorId: string) {
   );
 }
 
+export interface VisitorPreCheckInItem {
+  requestVisitorId: string;
+  reference: string | null;
+  status: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED" | "REVOKED" | "EXPIRED";
+  completionPercentage: number;
+  completedAt: string | null;
+  qrAvailable: boolean;
+}
+
+export async function getVisitorPreCheckIns(visitorId: string) {
+  return apiFetch<{ items: VisitorPreCheckInItem[] }>(
+    `/api/v1/visitors/${visitorId}/pre-check-in`,
+  );
+}
+
 export async function listVisitorNotes(visitorId: string) {
   const data = await apiFetch<{ items: VisitorNoteRecord[] }>(
     `/api/v1/visitors/${visitorId}/notes`,

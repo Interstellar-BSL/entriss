@@ -1,6 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
+import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { Button } from "@/components/ui/button";
+import { apiFetch } from "@/lib/api/client";
 import { StatusBadge } from "@/components/ui/badge";
 import {
   kioskCompactButton,
@@ -16,19 +20,11 @@ import {
   isVisitAwaitingCheckinApproval,
   isVisitAwaitingPreVisitApproval,
 } from "@/lib/visits/actions";
+import { formatDisplayDateTime } from "@/lib/datetime/display";
 import { cn } from "@/lib/utils/cn";
 
 function formatScheduledTime(value: string | Date | null | undefined) {
-  if (!value) {
-    return "—";
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
+  return formatDisplayDateTime(value) ?? "—";
 }
 
 function formatContact(email: string | null, phone: string | null) {
@@ -52,6 +48,31 @@ export function KioskVisitIdentityConfirm({
   const awaitingPreVisitApproval = isVisitAwaitingPreVisitApproval(visit.status);
   const awaitingCheckinApproval = isVisitAwaitingCheckinApproval(visit.status);
   const canProceed = canCheckIn || canCheckOut;
+  const rackCentre = useRackCentreVisual();
+  const [identityStatus, setIdentityStatus] = useState("Not started");
+
+  useEffect(() => {
+    if (!rackCentre) {
+      return;
+    }
+    let cancelled = false;
+    void apiFetch<{ identity: { status: string } }>(
+      `/api/v1/visitors/${visit.visitor.id}/identity`,
+    )
+      .then((result) => {
+        if (!cancelled) {
+          setIdentityStatus(result.identity.status);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIdentityStatus("Not started");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rackCentre, visit.visitor.id]);
 
   return (
     <section
@@ -81,6 +102,12 @@ export function KioskVisitIdentityConfirm({
       </div>
 
       <dl className="mt-4 grid gap-2 text-sm text-[var(--muted)]">
+        {rackCentre ? (
+          <div className="flex justify-between gap-4">
+            <dt className="text-[var(--muted)]">Identity</dt>
+            <dd className="text-right font-medium text-[var(--foreground)]">{identityStatus}</dd>
+          </div>
+        ) : null}
         <div className="flex justify-between gap-4">
           <dt className="text-[var(--muted)]">Host</dt>
           <dd className="text-right font-medium text-[var(--foreground)]">

@@ -12,6 +12,18 @@ function eventLabel(type: string, payload: Record<string, unknown>): string {
   switch (type) {
     case "visit.created":
       return "Created";
+    case "visitor.added":
+      return "Visitor added";
+    case "hse.started":
+      return "HSE started";
+    case "hse.completed":
+      return "HSE completed";
+    case "hse.expired":
+      return "HSE expired";
+    case "hse.override":
+      return "HSE override";
+    case "odoo.outbound":
+      return "Odoo outbound";
     case "visit.checked_in.manual":
     case "visit.checked_in.qr":
     case "check_in.approved":
@@ -63,6 +75,9 @@ function eventKind(
   type: string,
   payload: Record<string, unknown>,
 ): VisitTimelineEntry["kind"] {
+  if (type === "odoo.outbound" && payload.status === "FAILED") {
+    return "warning";
+  }
   if (type === "visit.force_check_in" || type === "visit.force_check_out") {
     return "warning";
   }
@@ -100,6 +115,10 @@ function eventDetail(
 
   if (typeof payload.notes === "string" && payload.notes.trim()) {
     parts.push(payload.notes);
+  }
+
+  if (typeof payload.summary === "string" && payload.summary.trim()) {
+    parts.push(payload.summary);
   }
 
   if (typeof payload.reason === "string" && payload.reason.trim()) {

@@ -23,6 +23,7 @@ import {
   canForceCheckInVisit,
   canForceCheckOutVisit,
 } from "@/lib/visits/actions";
+import { formatDisplayDateTime } from "@/lib/datetime/display";
 import { cn } from "@/lib/utils/cn";
 
 const RECOVERY_STEP_LABELS: Record<KioskRecoveryStep, string> = {
@@ -42,12 +43,7 @@ const ABANDONED_STAGE_LABELS: Record<
 };
 
 function formatWhen(value: string) {
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
+  return formatDisplayDateTime(value) ?? "—";
 }
 
 function visitorName(visitor: { firstName: string; lastName: string }) {

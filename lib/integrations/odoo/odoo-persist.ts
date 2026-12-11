@@ -64,6 +64,8 @@ export type OdooStoredLink = {
   odooPartnerId: string;
   contentHash: string | null;
   sourceUpdatedAt: Date | null;
+  windowStart: Date | null;
+  windowEnd: Date | null;
 };
 
 export type OdooStoredCard = {
@@ -123,7 +125,12 @@ export interface OdooImportRepository {
   createLink(data: Omit<OdooStoredLink, "id">): Promise<OdooStoredLink>;
   updateLink(
     id: string,
-    data: Partial<Pick<OdooStoredLink, "visitorId" | "contentHash" | "sourceUpdatedAt">>,
+    data: Partial<
+      Pick<
+        OdooStoredLink,
+        "visitorId" | "contentHash" | "sourceUpdatedAt" | "windowStart" | "windowEnd"
+      >
+    >,
   ): Promise<OdooStoredLink>;
   listCards(organizationId: string, accessRequestId: string): Promise<OdooStoredCard[]>;
   findCard(organizationId: string, odooCardId: string): Promise<OdooStoredCard | null>;
@@ -356,6 +363,8 @@ export async function applyOdooImport(
     });
     const current = linksByKey.get(entry.mapped.partnerKey);
     const sourceUpdatedAt = toDate(entry.mapped.sourceUpdatedAt);
+    const windowStart = write.windowStart;
+    const windowEnd = write.windowEnd;
     if (!current) {
       await repo.createLink({
         organizationId,
@@ -364,18 +373,24 @@ export async function applyOdooImport(
         odooPartnerId: entry.mapped.partnerKey,
         contentHash: linkHash,
         sourceUpdatedAt,
+        windowStart,
+        windowEnd,
       });
       continue;
     }
     if (
       current.visitorId !== entry.stored.id ||
       current.contentHash !== linkHash ||
-      current.sourceUpdatedAt?.getTime() !== sourceUpdatedAt?.getTime()
+      current.sourceUpdatedAt?.getTime() !== sourceUpdatedAt?.getTime() ||
+      current.windowStart?.getTime() !== windowStart?.getTime() ||
+      current.windowEnd?.getTime() !== windowEnd?.getTime()
     ) {
       await repo.updateLink(current.id, {
         visitorId: entry.stored.id,
         contentHash: linkHash,
         sourceUpdatedAt,
+        windowStart,
+        windowEnd,
       });
     }
   }

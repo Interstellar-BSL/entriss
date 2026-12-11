@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useState } from "react";
 
+import { IdentitySettingsPanel } from "@/components/rack-centre/identity/identity-settings-panel";
+import { HseSettingsPanel } from "@/components/rack-centre/hse/hse-settings-panel";
+import { RackCentreScreen } from "@/components/rack-centre/screen";
+import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { AccountSecurityPanel } from "@/components/settings/account-security-panel";
 import { BranchSettingsIndex } from "@/components/settings/branch-settings-index";
 import { FeatureFlagsPanel } from "@/components/settings/feature-flags-panel";
@@ -15,6 +19,7 @@ import { cn } from "@/lib/utils/cn";
 type SettingsTab = "account" | "organization" | "team" | "branches" | "features";
 
 export function SettingsPage() {
+  const rackCentre = useRackCentreVisual();
   const { data: session } = useSession();
   const permissions = session?.user?.permissions ?? [];
 
@@ -35,6 +40,97 @@ export function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>(
     visibleTabs[0]?.id ?? "organization",
   );
+  const [hseSettings, setHseSettings] = useState(false);
+  const [identitySettings, setIdentitySettings] = useState(false);
+
+  const detail = (
+    <>
+      {activeTab === "account" ? <AccountSecurityPanel /> : null}
+
+      {activeTab === "organization" ? (
+        <OrgSettingsForm canEdit={canEditOrg} />
+      ) : null}
+
+      {activeTab === "team" && canManageTeam ? <TeamPanel /> : null}
+
+      {activeTab === "branches" && canManageBranches ? (
+        <BranchSettingsIndex />
+      ) : null}
+
+      {activeTab === "features" && canManageFlags ? (
+        <FeatureFlagsPanel />
+      ) : null}
+    </>
+  );
+
+  if (rackCentre) {
+    const rackLabels: Record<SettingsTab, string> = {
+      account: "Account",
+      organization: "Organization",
+      team: "User management",
+      branches: "Location management",
+      features: "Feature flags",
+    };
+    return (
+      <RackCentreScreen
+        section="Settings"
+        title="System settings"
+        description="Account, organization, people, locations, HSE, and identity verification."
+      >
+        <div className="rc-library">
+          <nav aria-label="Settings sections">
+            <p className="section-label">Settings</p>
+            {visibleTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={!hseSettings && !identitySettings && activeTab === tab.id ? "is-active" : undefined}
+                onClick={() => {
+                  setHseSettings(false);
+                  setIdentitySettings(false);
+                  setActiveTab(tab.id);
+                }}
+              >
+                <span>{rackLabels[tab.id]}</span>
+                <span aria-hidden="true">›</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              className={hseSettings ? "is-active" : undefined}
+              onClick={() => {
+                setIdentitySettings(false);
+                setHseSettings(true);
+              }}
+            >
+              <span>HSE settings</span>
+              <span aria-hidden="true">›</span>
+            </button>
+            <button
+              type="button"
+              className={identitySettings ? "is-active" : undefined}
+              onClick={() => {
+                setHseSettings(false);
+                setIdentitySettings(true);
+              }}
+            >
+              <span>Identity verification</span>
+              <span aria-hidden="true">›</span>
+            </button>
+          </nav>
+          <section className="panel">
+            {identitySettings ? (
+              <IdentitySettingsPanel canEdit={canEditOrg} />
+            ) : hseSettings ? (
+              <HseSettingsPanel canEdit={canEditOrg} />
+            ) : (
+              detail
+            )}
+          </section>
+        </div>
+      </RackCentreScreen>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -87,21 +183,7 @@ export function SettingsPage() {
         </nav>
       ) : null}
 
-      {activeTab === "account" ? <AccountSecurityPanel /> : null}
-
-      {activeTab === "organization" ? (
-        <OrgSettingsForm canEdit={canEditOrg} />
-      ) : null}
-
-      {activeTab === "team" && canManageTeam ? <TeamPanel /> : null}
-
-      {activeTab === "branches" && canManageBranches ? (
-        <BranchSettingsIndex />
-      ) : null}
-
-      {activeTab === "features" && canManageFlags ? (
-        <FeatureFlagsPanel />
-      ) : null}
+      {detail}
     </div>
   );
 }

@@ -66,6 +66,26 @@ export class VisitorIdentityConflictError extends ServiceError {
   }
 }
 
+export class IdentityVerificationRequiredError extends ServiceError {
+  constructor() {
+    super(
+      "IDENTITY_REQUIRED",
+      "Identity verification is required before a visit QR can be issued.",
+    );
+    this.name = "IdentityVerificationRequiredError";
+  }
+}
+
+export class PreCheckInIncompleteError extends ServiceError {
+  constructor() {
+    super(
+      "PRECHECK_INCOMPLETE",
+      "A QR code is available after pre-check-in is complete.",
+    );
+    this.name = "PreCheckInIncompleteError";
+  }
+}
+
 export class AccessRequestNotFoundError extends ServiceError {
   constructor(requestId?: string) {
     super(

@@ -9,19 +9,11 @@ import {
 } from "@/components/kiosk/kiosk-ui";
 import { kioskHostLabel, kioskVisitorName } from "@/lib/kiosk/visit-display";
 import type { VisitWithRelations } from "@/lib/services/internal/visit-include";
+import { formatDisplayDateTime } from "@/lib/datetime/display";
 import { cn } from "@/lib/utils/cn";
 
 function formatCheckedInTime(value: string | Date | null | undefined) {
-  if (!value) {
-    return "—";
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
+  return formatDisplayDateTime(value) ?? "—";
 }
 
 export function KioskCheckoutConfirm({

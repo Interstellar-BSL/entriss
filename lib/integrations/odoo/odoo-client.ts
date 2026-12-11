@@ -41,11 +41,20 @@ export type OdooAccessRequestPage = {
   rejected: Array<{ index: number; issues: OdooImportIssue[] }>;
 };
 
+export type OdooApprovedAccessRequestCollection = {
+  requests: OdooAccessRequestDto[];
+  /** Records the page parser rejected, one issue list per record. */
+  rejected: OdooImportIssue[][];
+};
+
 export type OdooClient = {
   listApprovedAccessRequests(query?: OdooListQuery): Promise<OdooAccessRequestPage>;
   listAllApprovedAccessRequests(
     query?: Omit<OdooListQuery, "offset">,
   ): Promise<OdooAccessRequestDto[]>;
+  collectApprovedAccessRequests(
+    query?: Omit<OdooListQuery, "offset">,
+  ): Promise<OdooApprovedAccessRequestCollection>;
   getAccessRequestByReference(
     reference: string,
   ): Promise<OdooAccessRequestDto | null>;
@@ -254,22 +263,26 @@ export function createOdooClient(options: {
     return toPage(body, limit);
   }
 
-  async function listAllApprovedAccessRequests(
+  async function collectApprovedAccessRequests(
     query: Omit<OdooListQuery, "offset"> = {},
-  ): Promise<OdooAccessRequestDto[]> {
-    const collected: OdooAccessRequestDto[] = [];
+  ): Promise<OdooApprovedAccessRequestCollection> {
+    const requests: OdooAccessRequestDto[] = [];
+    const rejected: OdooImportIssue[][] = [];
     const seen = new Set<string>();
     let offset = 0;
 
     for (let pageIndex = 0; pageIndex < MAX_PAGES; pageIndex += 1) {
       const page = await listApprovedAccessRequests({ ...query, offset });
+      for (const item of page.rejected) {
+        rejected.push(item.issues);
+      }
       for (const request of page.requests) {
         const key = request.reference ?? `id:${request.id}`;
         if (seen.has(key)) {
           continue;
         }
         seen.add(key);
-        collected.push(request);
+        requests.push(request);
       }
       offset += page.count;
       const finished =
@@ -277,7 +290,7 @@ export function createOdooClient(options: {
         (page.total !== null && offset >= page.total) ||
         (page.total === null && page.count < page.limit);
       if (finished) {
-        return collected;
+        return { requests, rejected };
       }
     }
 
@@ -289,9 +302,17 @@ export function createOdooClient(options: {
     );
   }
 
+  async function listAllApprovedAccessRequests(
+    query: Omit<OdooListQuery, "offset"> = {},
+  ): Promise<OdooAccessRequestDto[]> {
+    const collected = await collectApprovedAccessRequests(query);
+    return collected.requests;
+  }
+
   return {
     listApprovedAccessRequests,
     listAllApprovedAccessRequests,
+    collectApprovedAccessRequests,
     async getAccessRequestByReference(reference) {
       const trimmed = reference.trim();
       if (!trimmed) {

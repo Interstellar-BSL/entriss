@@ -271,6 +271,7 @@ A successful body has the envelope above and, inside `results`, objects shaped l
 - Entriss does not poll, schedule, or retry a failed import on a timer. `POST /api/v1/odoo/sync` still returns not implemented. Call `recordOdooImportRun` with payloads already fetched.
 - Import does not create `Visit` rows, send invitation mail, match a host member, or match a branch. `locationCode` stays null because the API sends area names, not a branch code.
 - Check-in and check-out on the payload are stored on the snapshot only. They do not change an Entriss visit.
+- There is no write endpoint. Visitor additions, check-in, and check-out leave Entriss as outbound events. Live mode records that the update was not sent. See `rackcentre/architecture/Odoo-Two-Way-Sync.md`.
 - There is no visitor id. People with no email are matched by phone, then by name and company. Two different people who share that fallback can be stored as one visitor. Two active visitors with the same email are not guessed between.
 - A card is identified by its number. The same number on a later request updates the existing card and points it at the latest request.
 - Designation, laptop details, tag number, RAMS, and area names have no columns of their own. They live in `rawSnapshot`.

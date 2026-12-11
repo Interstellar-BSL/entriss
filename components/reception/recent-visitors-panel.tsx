@@ -12,6 +12,7 @@ import {
   receptionCompactButton,
   receptionRowButton,
 } from "@/components/reception/reception-ui";
+import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { Button } from "@/components/ui/button";
 import { VisitorTypeBadge } from "@/components/visitors/visitor-type-badge";
 import { ApiError } from "@/lib/api/client";
@@ -20,15 +21,11 @@ import {
   type RecentVisitorEntry,
 } from "@/lib/api/reception-recent";
 import { canCheckInVisit, canPrintVisitBadge } from "@/lib/visits/actions";
+import { formatDisplayDateTime } from "@/lib/datetime/display";
 import { cn } from "@/lib/utils/cn";
 
 function formatWhen(value: string) {
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
+  return formatDisplayDateTime(value) ?? "—";
 }
 
 const RecentVisitorRow = memo(function RecentVisitorRow({
@@ -46,6 +43,7 @@ const RecentVisitorRow = memo(function RecentVisitorRow({
   onCheckIn: (visitId: string) => void;
   onPrintBadge: (visitId: string) => void;
 }) {
+  const rackCentre = useRackCentreVisual();
   const { visitor } = entry;
   const name = `${visitor.firstName} ${visitor.lastName}`;
   const checkInTarget = entry.latestVisitId;
@@ -82,6 +80,11 @@ const RecentVisitorRow = memo(function RecentVisitorRow({
             Last {formatWhen(entry.lastVisitAt)} · {entry.lastHost.name} ·{" "}
             {entry.lastBranch.name}
           </span>
+          {rackCentre ? (
+            <span className="block text-[11px] text-[var(--muted)]">
+              Identity {entry.identityStatus ?? "Not started"}
+            </span>
+          ) : null}
         </span>
       </button>
       <div

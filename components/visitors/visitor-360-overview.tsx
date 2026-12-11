@@ -8,18 +8,11 @@ import { VisitorTagBadges } from "@/components/visitors/visitor-tag-badges";
 import { VisitorTypeBadge } from "@/components/visitors/visitor-type-badge";
 import type { VisitorInsightsData, VisitorRecord } from "@/lib/api/visitors";
 import type { VisitorTag } from "@/lib/visitors/tags";
+import { formatDisplayDateTime } from "@/lib/datetime/display";
 import { cn } from "@/lib/utils/cn";
 
 function formatDate(value: string | null | undefined) {
-  if (!value) {
-    return "—";
-  }
-
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(value));
+  return formatDisplayDateTime(value) ?? "—";
 }
 
 function formatDuration(minutes: number | null) {

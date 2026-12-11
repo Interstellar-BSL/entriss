@@ -3,6 +3,8 @@
 import { signOut, useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 
+import { ChevronDown } from "lucide-react";
+
 import { LogOutIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,7 +47,11 @@ function DropdownDivider() {
   return <div className="my-1 border-t border-[var(--border)]" role="separator" />;
 }
 
-export function UserMenu() {
+export function UserMenu({
+  appearance = "default",
+}: {
+  appearance?: "default" | "rack-centre";
+} = {}) {
   const { data: session, status } = useSession();
   const [open, setOpen] = useState(false);
 
@@ -94,30 +100,48 @@ export function UserMenu() {
       menuWidth={256}
       menuClassName="overflow-hidden"
       trigger={
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-9 w-9 rounded-full p-0"
-          aria-label="Open profile menu"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowDown" && !open) {
-              event.preventDefault();
-              setOpen(true);
-            }
-          }}
-        >
-          <span
-            className={cn(
-              "flex h-8 w-8 items-center justify-center rounded-full bg-[var(--brand-primary)] text-xs font-semibold text-[var(--on-brand)]",
-            )}
+        appearance === "rack-centre" ? (
+          <button
+            type="button"
+            className="user-menu"
+            aria-label="Open profile menu"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
           >
-            {initials}
-          </span>
-        </Button>
+            <span className="user-avatar">{initials}</span>
+            <div>
+              <strong>{displayName}</strong>
+              <small>{roleLabel}</small>
+            </div>
+            <ChevronDown size={14} aria-hidden />
+          </button>
+        ) : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-9 w-9 rounded-full p-0"
+            aria-label="Open profile menu"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown" && !open) {
+                event.preventDefault();
+                setOpen(true);
+              }
+            }}
+          >
+            <span
+              className={cn(
+                "flex h-8 w-8 items-center justify-center rounded-full bg-[var(--brand-primary)] text-xs font-semibold text-[var(--on-brand)]",
+              )}
+            >
+              {initials}
+            </span>
+          </Button>
+        )
       }
     >
       <div className="px-3 py-2.5">

@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Plus, Search } from "lucide-react";
 
 import { DataTablePagination } from "@/components/data-table/pagination";
 import { CreateVisitorModal } from "@/components/visitors/create-visitor-modal";
@@ -20,6 +22,8 @@ import {
   listVisitors,
   type VisitorRecord,
 } from "@/lib/api/visitors";
+import { formatDisplayDateTime } from "@/lib/datetime/display";
+import { PrototypeBadge, PrototypePager, initials, useRackCentreVisual } from "@/components/rack-centre/visual";
 import { detachVisitorRecord } from "@/lib/visits/detach";
 
 const PAGE_SIZE = 25;
@@ -65,6 +69,18 @@ export function VisitorsPage() {
   const [selectedVisitor, setSelectedVisitor] = useState<VisitorRecord | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const searchParams = useSearchParams();
+  const urlQuery = searchParams.get("q") ?? "";
+  const rackCentre = useRackCentreVisual();
+
+  useEffect(() => {
+    if (!urlQuery) {
+      return;
+    }
+    setSearchInput(urlQuery);
+    setSearchQuery(urlQuery);
+    setPage(1);
+  }, [urlQuery]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -179,6 +195,131 @@ export function VisitorsPage() {
         ),
       );
     });
+  }
+
+  const overlays = (
+    <>
+      <VisitorProfileDrawer
+        visitor={selectedVisitor}
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+      />
+      <CreateVisitorModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onCreated={handleCreated}
+      />
+    </>
+  );
+
+  if (rackCentre) {
+    return (
+      <>
+        <div className="page-heading">
+          <div>
+            <h1>Visitors</h1>
+            <p>Search visitor profiles associated with Rack Centre access requests.</p>
+          </div>
+        </div>
+        <section className="panel">
+          <div className="toolbar">
+            <div>
+              <h2 className="table-title">Visitor directory</h2>
+              <p className="table-subtitle">
+                {total === 0 ? "No matching profiles" : `${total} profiles`}
+              </p>
+            </div>
+            <label className="search-box">
+              <Search size={15} aria-hidden />
+              <input
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder="Search visitors"
+                aria-label="Search visitors"
+              />
+            </label>
+          </div>
+          {loading ? <p className="empty">Loading visitors…</p> : null}
+          {!loading && error ? (
+            <p className="notice alert" role="alert">
+              {error}{" "}
+              <button type="button" className="text-action" onClick={() => void loadVisitors()}>
+                Retry
+              </button>
+            </p>
+          ) : null}
+          {!loading && !error && visitors.length === 0 ? (
+            <p className="empty">
+              {searchQuery ? "No visitors match your search." : "No visitors yet."}
+            </p>
+          ) : null}
+          {!loading && !error && visitors.length > 0 ? (
+            <>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>VISITOR</th>
+                      <th>EMAIL</th>
+                      <th>PHONE</th>
+                      <th>VISITS</th>
+                      <th>LAST VISIT</th>
+                      <th>STATUS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visitors.map((visitor) => {
+                      const name = `${visitor.firstName} ${visitor.lastName}`.trim();
+                      return (
+                        <tr
+                          key={visitor.id}
+                          className="clickable"
+                          onClick={() => openVisitor(visitor)}
+                        >
+                          <td>
+                            <span className="person">
+                              <span className="avatar">{initials(name)}</span>
+                              <span>
+                                <strong>{name}</strong>
+                                <small>{visitor.company || "No company"}</small>
+                              </span>
+                            </span>
+                          </td>
+                          <td>{visitor.email || "—"}</td>
+                          <td>{visitor.phone || "—"}</td>
+                          <td>{visitor.statsLoading ? "…" : (visitor.visitStats?.visitCount ?? 0)}</td>
+                          <td>
+                            {visitor.statsLoading
+                              ? "…"
+                              : formatDisplayDateTime(visitor.visitStats?.lastVisitAt) ?? "—"}
+                          </td>
+                          <td>
+                            <PrototypeBadge>
+                              {visitor.isActive === false ? "Inactive" : "Active"}
+                            </PrototypeBadge>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <PrototypePager
+                total={total}
+                limit={PAGE_SIZE}
+                offset={(page - 1) * PAGE_SIZE}
+                onPageChange={setPage}
+              />
+            </>
+          ) : null}
+        </section>
+        <VisitorProfileDrawer
+          visitor={selectedVisitor}
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+        />
+      </>
+    );
   }
 
   return (

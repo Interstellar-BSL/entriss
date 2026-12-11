@@ -1,6 +1,10 @@
 import { VisitStatus } from "@prisma/client";
 import { resolveHostDisplayName } from "@/lib/hosts/display";
 import { prisma } from "@/lib/db/client";
+import {
+  isRackCentreDataIsolated,
+  rackCentreVisitWhere,
+} from "@/lib/rack-centre/data-scope";
 import { calculateStatusBreakdown } from "@/lib/analytics/query/kpi-calculators";
 import type { TenantContext } from "@/lib/tenant/tenant-context";
 
@@ -49,9 +53,12 @@ export async function loadAnalyticsVisitRows(
   range: AnalyticsDateRange,
   branchId?: string,
 ): Promise<AnalyticsVisitRow[]> {
+  const isolated = await isRackCentreDataIsolated(ctx.organizationId);
+
   return prisma.visit.findMany({
     where: {
       organizationId: ctx.organizationId,
+      ...rackCentreVisitWhere(isolated),
       createdAt: {
         gte: range.from,
         lte: range.to,

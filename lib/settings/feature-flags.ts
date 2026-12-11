@@ -9,8 +9,8 @@ export const FEATURE_FLAGS = {
 export type FeatureFlagKey =
   (typeof FEATURE_FLAGS)[keyof typeof FEATURE_FLAGS];
 
-export const DEFAULT_FEATURE_FLAG_DEFINITIONS: Array<{
-  key: FeatureFlagKey;
+export const CUSTOMER_FEATURE_FLAG_DEFINITIONS: Array<{
+  key: Exclude<FeatureFlagKey, typeof FEATURE_FLAGS.RACK_CENTRE_POC>;
   value: boolean;
   description: string;
 }> = [
@@ -34,9 +34,7 @@ export const DEFAULT_FEATURE_FLAG_DEFINITIONS: Array<{
     value: false,
     description: "Enable visitor blacklist screening",
   },
-  {
-    key: FEATURE_FLAGS.RACK_CENTRE_POC,
-    value: false,
-    description: "Enable the Rack Centre access-request module for this organization",
-  },
 ];
+
+/** Customer toggles only. Rack Centre POC is a dedicated organization, not a flag. */
+export const DEFAULT_FEATURE_FLAG_DEFINITIONS = CUSTOMER_FEATURE_FLAG_DEFINITIONS;

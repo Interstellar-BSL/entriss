@@ -1,5 +1,9 @@
 import { ApprovalStatus, VisitStatus } from "@prisma/client";
 import { prisma } from "@/lib/db/client";
+import {
+  isRackCentreDataIsolated,
+  rackCentreVisitWhere,
+} from "@/lib/rack-centre/data-scope";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { requirePermission } from "@/lib/tenant/tenant-context";
 import type { TenantContext } from "@/lib/tenant/tenant-context";
@@ -284,9 +288,11 @@ export async function getFailedKioskSessions(
     VisitStatus.APPROVED,
   ];
 
+  const isolated = await isRackCentreDataIsolated(ctx.organizationId);
   const visits = await prisma.visit.findMany({
     where: {
       organizationId: ctx.organizationId,
+      ...rackCentreVisitWhere(isolated),
       status: { in: activeStatuses },
       events: {
         some: {
@@ -356,9 +362,11 @@ async function getAbandonedRegistrations(
   ctx: TenantContext,
   since: Date,
 ): Promise<ReceptionAbandonedRegistration[]> {
+  const isolated = await isRackCentreDataIsolated(ctx.organizationId);
   const visits = await prisma.visit.findMany({
     where: {
       organizationId: ctx.organizationId,
+      ...rackCentreVisitWhere(isolated),
       scheduledAt: null,
       createdAt: { gte: since },
       status: { in: [VisitStatus.PENDING, VisitStatus.APPROVED] },
@@ -417,7 +425,11 @@ export async function getReceptionDashboard(
   const expectedWindowEnd = new Date(now.getTime() + EXPECTED_ARRIVAL_WINDOW_MS);
   const rescueSince = new Date(Date.now() - RESCUE_LOOKBACK_MS);
 
-  const tenantWhere = { organizationId: ctx.organizationId } as const;
+  const isolated = await isRackCentreDataIsolated(ctx.organizationId);
+  const tenantWhere = {
+    organizationId: ctx.organizationId,
+    ...rackCentreVisitWhere(isolated),
+  };
 
   const [
     todayArrivals,

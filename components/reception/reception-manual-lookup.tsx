@@ -18,6 +18,7 @@ import { listVisits, searchVisits } from "@/lib/api/visits";
 import { VisitStatus } from "@prisma/client";
 import type { VisitWithRelations } from "@/lib/services/internal/visit-include";
 import { kioskHostLabel } from "@/lib/kiosk/visit-display";
+import { formatDisplayDateTime } from "@/lib/datetime/display";
 import { cn } from "@/lib/utils/cn";
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -34,16 +35,7 @@ function getTodayRange() {
 }
 
 function formatWhen(value: Date | string | null | undefined) {
-  if (!value) {
-    return "—";
-  }
-
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
+  return formatDisplayDateTime(value) ?? "—";
 }
 
 const LookupRow = memo(function LookupRow({

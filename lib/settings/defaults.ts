@@ -13,6 +13,12 @@ export const DEFAULT_ORGANIZATION_SETTINGS = {
   requireIDUpload: false,
   qrRequired: true,
   manualOverrideAllowed: true,
+  earlyArrivalGraceMinutes: 0,
+  lateArrivalGraceMinutes: 0,
+  hseRequired: false,
+  identityVerificationRequired: false,
+  rackCentreFallbackBranchId: null as string | null,
+  rackCentreFallbackHostMemberId: null as string | null,
   emailEnabled: true,
   smsEnabled: false,
 } as const;

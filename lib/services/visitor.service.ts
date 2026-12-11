@@ -17,6 +17,10 @@ import {
 } from "@/lib/validations/visitor";
 
 import { buildPaginatedResult, type PaginatedResult } from "@/lib/api/pagination";
+import {
+  isRackCentreDataIsolated,
+  rackCentreVisitorWhere,
+} from "@/lib/rack-centre/data-scope";
 
 import { VisitorIdentityConflictError, VisitorNotFoundError } from "./errors";
 
@@ -300,9 +304,11 @@ export async function listVisitors(
 
   const limit = Math.min(options?.limit ?? 25, 100);
   const offset = options?.offset ?? 0;
+  const isolated = await isRackCentreDataIsolated(ctx.organizationId);
 
   const where = {
     ...tenantVisitorWhere(ctx),
+    ...rackCentreVisitorWhere(isolated),
     ...(options?.search
       ? {
           OR: [

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { NotificationDropdown } from "@/components/notifications/notification-dropdown";
+import { Bell } from "lucide-react";
+
 import { BellIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +17,11 @@ import {
 
 const POLL_INTERVAL_MS = 30_000;
 
-export function NotificationBell() {
+export function NotificationBell({
+  appearance = "default",
+}: {
+  appearance?: "default" | "rack-centre";
+} = {}) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -112,22 +118,37 @@ export function NotificationBell() {
 
   return (
     <div ref={containerRef} className="relative">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="relative"
-        aria-label="Notifications"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <BellIcon />
-        {unreadCount > 0 ? (
-          <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold text-[var(--on-brand)]">
-            {unreadCount > 99 ? "99+" : unreadCount}
-          </span>
-        ) : null}
-      </Button>
+      {appearance === "rack-centre" ? (
+        <button
+          type="button"
+          className="top-icon"
+          aria-label="Notifications"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <Bell size={18} />
+          {unreadCount > 0 ? (
+            <span className="badge warning">{unreadCount > 99 ? "99+" : unreadCount}</span>
+          ) : null}
+        </button>
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="relative"
+          aria-label="Notifications"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <BellIcon />
+          {unreadCount > 0 ? (
+            <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold text-[var(--on-brand)]">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          ) : null}
+        </Button>
+      )}
 
       {open ? (
         <NotificationDropdown
@@ -144,6 +165,10 @@ export function NotificationBell() {
   );
 }
 
-export function Notifications() {
-  return <NotificationBell />;
+export function Notifications({
+  appearance = "default",
+}: {
+  appearance?: "default" | "rack-centre";
+} = {}) {
+  return <NotificationBell appearance={appearance} />;
 }

@@ -5,6 +5,7 @@ import {
   VisitorRowActions,
   type VisitorActionHandlers,
 } from "@/components/visitors/visitor-row-actions";
+import { formatDisplayDateTime } from "@/lib/datetime/display";
 import type { VisitorRecord, VisitorVisitStats } from "@/lib/api/visitors";
 
 export interface VisitorRow extends VisitorRecord {
@@ -13,15 +14,7 @@ export interface VisitorRow extends VisitorRecord {
 }
 
 function formatDate(value: string | null | undefined) {
-  if (!value) {
-    return "—";
-  }
-
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(value));
+  return formatDisplayDateTime(value) ?? "—";
 }
 
 function VisitorStatusBadge({ isActive }: { isActive?: boolean }) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { memo } from "react";
+import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -125,6 +126,7 @@ export const VisitDetailsOverviewTab = memo(function VisitDetailsOverviewTab({
   onForceCheckIn?: () => void;
   onForceCheckOut?: () => void;
 }) {
+  const rackCentre = useRackCentreVisual();
   const media = resolveCheckInMedia(visit);
   const photoUrl = media.photoUrl ?? visit.visitor.photoUrl;
   const qrExpired = visit.qrToken ? isQrExpired(visit.qrExpiresAt) : false;
@@ -173,10 +175,12 @@ export const VisitDetailsOverviewTab = memo(function VisitDetailsOverviewTab({
           </div>
 
           <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-            <DetailRow
-              label="Status"
-              value={<StatusBadge status={visit.status} />}
-            />
+            {rackCentre ? null : (
+              <DetailRow
+                label="Status"
+                value={<StatusBadge status={visit.status} />}
+              />
+            )}
             <DetailRow
               label="Host"
               value={resolveHostDisplayNameFromVisit(visit)}
@@ -302,10 +306,12 @@ export const VisitDetailsOverviewTab = memo(function VisitDetailsOverviewTab({
         ) : null}
       </div>
 
-      <SectionCard title="Contact">
-        <DetailRow label="Email" value={visit.visitor.email ?? "—"} />
-        <DetailRow label="Phone" value={visit.visitor.phone ?? "—"} />
-      </SectionCard>
+      {rackCentre ? null : (
+        <SectionCard title="Contact">
+          <DetailRow label="Email" value={visit.visitor.email ?? "—"} />
+          <DetailRow label="Phone" value={visit.visitor.phone ?? "—"} />
+        </SectionCard>
+      )}
     </div>
   );
 });

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { DataTablePagination } from "@/components/data-table/pagination";
@@ -16,7 +17,10 @@ import { VisitsTable } from "@/components/visits/visits-table";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { TableSkeleton } from "@/components/shared/loading-state";
+import { PrototypeBadge, PrototypePager, initials, useRackCentreVisual } from "@/components/rack-centre/visual";
 import { Button } from "@/components/ui/button";
+import { formatDisplayDateTime } from "@/lib/datetime/display";
+import { kioskHostLabel } from "@/lib/kiosk/visit-display";
 import { Card, CardContent } from "@/components/ui/card";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -74,8 +78,18 @@ function hasActiveFilters(filters: VisitsFilterState) {
   );
 }
 
+const VISIT_STATUS_LABEL: Record<string, string> = {
+  PENDING: "Pending",
+  APPROVED: "Approved",
+  CHECKED_IN: "Checked in",
+  CHECKED_OUT: "Checked out",
+  REJECTED: "Rejected",
+  CANCELLED: "Cancelled",
+};
+
 export function VisitsPage() {
   const searchParams = useSearchParams();
+  const rackCentre = useRackCentreVisual();
   const [visits, setVisits] = useState<VisitWithRelations[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -294,6 +308,133 @@ export function VisitsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [busyAction],
   );
+
+  const overlays = (
+    <>
+      <VisitDetailsDrawer
+        visitId={selectedVisitId}
+        open={drawerOpen}
+        initialTab={drawerInitialTab}
+        onClose={() => setDrawerOpen(false)}
+        onVisitUpdated={patchVisitInList}
+        onGenerateQr={handleGenerateQr}
+        onPrintBadge={handlePrintBadge}
+      />
+      <QrCodeModal
+        visit={qrVisit}
+        open={qrModalOpen}
+        onClose={() => setQrModalOpen(false)}
+        onGenerated={handleQrGenerated}
+      />
+      <BadgePreviewModal
+        visit={badgeVisit}
+        open={badgeModalOpen}
+        onClose={() => {
+          setBadgeModalOpen(false);
+          setBadgeInitial(null);
+        }}
+        initialBadge={badgeInitial}
+      />
+    </>
+  );
+
+  if (rackCentre) {
+    return (
+      <>
+        <div className="page-heading">
+          <div>
+            <h1>Visits</h1>
+            <p>Visits linked to Rack Centre access requests.</p>
+          </div>
+        </div>
+        {actionToast ? (
+          <p className="notice" role="status">
+            {actionToast}
+          </p>
+        ) : null}
+        <section className="panel">
+          <VisitsFilters
+            appearance="rack-centre"
+            filters={{ ...filters, search: searchInput }}
+            branches={branches}
+            branchesLoading={branchesLoading}
+            onChange={handleFilterChange}
+          />
+          {loading ? <p className="empty">Loading visits…</p> : null}
+          {!loading && error ? (
+            <p className="notice alert" role="alert">
+              {error}{" "}
+              <button type="button" className="text-action" onClick={() => void loadVisits()}>
+                Retry
+              </button>
+            </p>
+          ) : null}
+          {!loading && !error && visits.length === 0 ? (
+            <p className="empty">
+              {hasActiveFilters({ ...filters, search: searchQuery })
+                ? "No visits match those filters."
+                : "No visits yet."}
+            </p>
+          ) : null}
+          {!loading && !error && visits.length > 0 ? (
+            <>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>VISITOR</th>
+                      <th>HOST</th>
+                      <th>TIME</th>
+                      <th>LOCATION</th>
+                      <th>STATUS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visits.map((visit) => {
+                      const name = `${visit.visitor.firstName} ${visit.visitor.lastName}`.trim();
+                      const when = visit.scheduledAt ?? visit.checkedInAt;
+                      return (
+                        <tr key={visit.id} className="clickable" onClick={() => openVisit(visit)}>
+                          <td>
+                            <span className="person">
+                              <span className="avatar">{initials(name)}</span>
+                              <span>
+                                <strong>{name}</strong>
+                                <small>{visit.visitor.company || "No company"}</small>
+                              </span>
+                            </span>
+                          </td>
+                          <td>{kioskHostLabel(visit)}</td>
+                          <td>
+                            {formatDisplayDateTime(when) ?? "—"}
+                          </td>
+                          <td>
+                            <span className="location-tag">{visit.branch.name}</span>
+                          </td>
+                          <td>
+                            <PrototypeBadge>
+                              {VISIT_STATUS_LABEL[visit.status] ?? visit.status}
+                            </PrototypeBadge>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <PrototypePager
+                total={total}
+                limit={PAGE_SIZE}
+                offset={(page - 1) * PAGE_SIZE}
+                onPageChange={setPage}
+              />
+            </>
+          ) : null}
+        </section>
+        {overlays}
+      </>
+    );
+  }
 
   return (
     <div className="space-y-6">

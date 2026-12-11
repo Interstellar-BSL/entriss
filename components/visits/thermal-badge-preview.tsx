@@ -1,6 +1,8 @@
 "use client";
 
+import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { VisitBadgeQr } from "@/components/visits/visit-badge-qr";
+import { formatDisplayDateTime } from "@/lib/datetime/display";
 import type { ThermalBadgeData } from "@/lib/visits/types";
 import { cn } from "@/lib/utils/cn";
 
@@ -25,6 +27,7 @@ export function ThermalBadgePreview({
   photoUrl?: string | null;
   className?: string;
 }) {
+  const rackCentre = useRackCentreVisual();
   const displayPhoto = photoUrl ?? badge.visitor.photoUrl;
   return (
     <div
@@ -69,12 +72,14 @@ export function ThermalBadgePreview({
               }`}
             >
               {field.key === "checkInTime" && field.value !== "—"
-                ? new Intl.DateTimeFormat("en", {
-                    month: "short",
-                    day: "numeric",
-                    hour: "numeric",
-                    minute: "2-digit",
-                  }).format(new Date(field.value))
+                ? rackCentre
+                  ? formatDisplayDateTime(field.value) ?? field.value
+                  : new Intl.DateTimeFormat("en", {
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    }).format(new Date(field.value))
                 : field.value}
             </p>
           </div>

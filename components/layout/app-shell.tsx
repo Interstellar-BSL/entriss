@@ -5,11 +5,22 @@ import { useState } from "react";
 import { Header } from "@/components/layout/header";
 import { RoutePermissionGuard } from "@/components/layout/route-permission-guard";
 import { Sidebar } from "@/components/layout/sidebar";
+import { RackCentreFrame } from "@/components/rack-centre/shell/rack-centre-frame";
 import { OrgBrandingProvider } from "@/components/providers/org-branding-provider";
 import { cn } from "@/lib/utils/cn";
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+  rackCentre = false,
+}: {
+  children: React.ReactNode;
+  rackCentre?: boolean;
+}) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  if (rackCentre) {
+    return <RackCentreFrame>{children}</RackCentreFrame>;
+  }
 
   return (
     <OrgBrandingProvider>

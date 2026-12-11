@@ -12,7 +12,10 @@ import {
   type VerifyVisitQRResult,
 } from "@/lib/server/qr/verifyVisitQR";
 
-import { VisitNotFoundError } from "./errors";
+import { rackCentreVisitQrBlocked } from "@/lib/rack-centre/precheckin-qr";
+
+import { identityBlocksQr } from "@/lib/rack-centre/identity.service";
+import { IdentityVerificationRequiredError, PreCheckInIncompleteError, VisitNotFoundError } from "./errors";
 
 const SCHEDULED_QR_GRACE_HOURS = 4;
 const DEFAULT_QR_EXPIRY_MINUTES = 1440;
@@ -46,54 +49,33 @@ export function resolveQrExpiration(input: {
 /**
  * Generates a tamper-proof signed QR token for a visit and persists it.
  */
-export async function generateVisitQR(
-  ctx: TenantContext,
-  visitId: string,
-): Promise<GenerateVisitQRResult> {
-  requirePermission(ctx, PERMISSIONS.VISITOR_READ);
-
-  const visit = await prisma.visit.findFirst({
-    where: {
-      id: visitId,
-      organizationId: ctx.organizationId,
-    },
-    select: {
-      id: true,
-      organizationId: true,
-      branchId: true,
-      scheduledAt: true,
-    },
-  });
-
-  if (!visit) {
-    throw new VisitNotFoundError(visitId);
-  }
-
-  const branchConfig = await resolveBranchConfig(ctx, visit.branchId);
-
+async function persistVisitQr(input: {
+  organizationId: string;
+  visitId: string;
+  branchId: string;
+  scheduledAt: Date | null;
+  qrExpiryMinutes: number;
+}): Promise<GenerateVisitQRResult> {
   const expiresAt = resolveQrExpiration({
-    scheduledAt: visit.scheduledAt,
-    qrExpiryMinutes: branchConfig.qrExpiryMinutes,
+    scheduledAt: input.scheduledAt,
+    qrExpiryMinutes: input.qrExpiryMinutes,
   });
-
   const issuedAt = Math.floor(Date.now() / 1000);
-
   const payload: VisitQRPayload = {
     v: 1,
-    visitId: visit.id,
-    organizationId: visit.organizationId,
-    orgId: visit.organizationId,
-    branchId: visit.branchId,
+    visitId: input.visitId,
+    organizationId: input.organizationId,
+    orgId: input.organizationId,
+    branchId: input.branchId,
     iat: issuedAt,
     exp: Math.floor(expiresAt.getTime() / 1000),
   };
-
   const token = encodeVisitQrToken(payload);
 
   await prisma.visit.update({
     where: {
-      id: visit.id,
-      organizationId: ctx.organizationId,
+      id: input.visitId,
+      organizationId: input.organizationId,
     },
     data: {
       qrToken: token,
@@ -105,8 +87,88 @@ export async function generateVisitQR(
     token,
     payload,
     expiresAt,
-    visitId: visit.id,
+    visitId: input.visitId,
   };
+}
+
+/**
+ * Issues the visit QR after pre-check-in has already been recorded complete.
+ * Staff issuance still goes through generateVisitQR, which keeps the gate.
+ */
+export async function issueVisitQrAfterPreCheckIn(
+  organizationId: string,
+  visitId: string,
+): Promise<GenerateVisitQRResult> {
+  const visit = await prisma.visit.findFirst({
+    where: { id: visitId, organizationId },
+    select: {
+      id: true,
+      organizationId: true,
+      visitorId: true,
+      branchId: true,
+      scheduledAt: true,
+      windowEnd: true,
+    },
+  });
+
+  if (!visit) {
+    throw new VisitNotFoundError(visitId);
+  }
+
+  if (await identityBlocksQr(visit.organizationId, visit.visitorId)) {
+    throw new IdentityVerificationRequiredError();
+  }
+
+  return persistVisitQr({
+    organizationId: visit.organizationId,
+    visitId: visit.id,
+    branchId: visit.branchId,
+    scheduledAt: visit.windowEnd ?? visit.scheduledAt,
+    qrExpiryMinutes: DEFAULT_QR_EXPIRY_MINUTES,
+  });
+}
+
+export async function generateVisitQR(
+  ctx: TenantContext,
+  visitId: string,
+): Promise<GenerateVisitQRResult> {
+  requirePermission(ctx, PERMISSIONS.VISITOR_READ);
+
+  if (await rackCentreVisitQrBlocked(ctx.organizationId, visitId)) {
+    throw new PreCheckInIncompleteError();
+  }
+
+  const visit = await prisma.visit.findFirst({
+    where: {
+      id: visitId,
+      organizationId: ctx.organizationId,
+    },
+    select: {
+      id: true,
+      organizationId: true,
+      visitorId: true,
+      branchId: true,
+      scheduledAt: true,
+    },
+  });
+
+  if (!visit) {
+    throw new VisitNotFoundError(visitId);
+  }
+
+  if (await identityBlocksQr(visit.organizationId, visit.visitorId)) {
+    throw new IdentityVerificationRequiredError();
+  }
+
+  const branchConfig = await resolveBranchConfig(ctx, visit.branchId);
+
+  return persistVisitQr({
+    organizationId: visit.organizationId,
+    visitId: visit.id,
+    branchId: visit.branchId,
+    scheduledAt: visit.scheduledAt,
+    qrExpiryMinutes: branchConfig.qrExpiryMinutes,
+  });
 }
 
 /**

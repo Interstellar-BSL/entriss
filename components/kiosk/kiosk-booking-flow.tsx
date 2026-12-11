@@ -111,12 +111,15 @@ function phaseSubtitle(phase: FlowPhase) {
 export function KioskBookingFlow({
   onBack,
   onTryBooking,
+  initialQuery = "",
 }: {
   onBack: () => void;
   onTryBooking?: () => void;
+  initialQuery?: string;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const dismissTimerRef = useRef<number | null>(null);
+  const seededQueryRef = useRef("");
   const { getForBranch } = useKioskOperational();
 
   const [query, setQuery] = useState("");
@@ -225,13 +228,12 @@ export function KioskBookingFlow({
     }
   }
 
-  async function handleSearch(event: React.FormEvent) {
-    event.preventDefault();
+  async function runSearch(raw: string) {
     setSearchError(null);
     setResolving(true);
     setHasSearched(true);
 
-    const trimmed = query.trim();
+    const trimmed = raw.trim();
     const criteria = trimmed.includes("@")
       ? { email: trimmed }
       : /^\+?[\d\s()-]{5,}$/.test(trimmed)
@@ -253,6 +255,23 @@ export function KioskBookingFlow({
       setResolving(false);
     }
   }
+
+  async function handleSearch(event: React.FormEvent) {
+    event.preventDefault();
+    await runSearch(query);
+  }
+
+  useEffect(() => {
+    const trimmed = initialQuery.trim();
+    if (!trimmed || seededQueryRef.current === trimmed) {
+      return;
+    }
+    seededQueryRef.current = trimmed;
+    setQuery(trimmed);
+    void runSearch(trimmed);
+    // The seed runs once per query handed in from the staff search.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQuery]);
 
   function handleSelectVisit(visit: VisitWithRelations) {
     setSearchError(null);
@@ -343,6 +362,14 @@ export function KioskBookingFlow({
       return true;
     }
 
+    if (outcome.code === "ACCESS_TOO_EARLY" || outcome.code === "ACCESS_WINDOW_EXPIRED") {
+      showPolicyBlock(
+        outcome.code === "ACCESS_TOO_EARLY" ? "Too early" : "Access window closed",
+        outcome.message,
+      );
+      return true;
+    }
+
     if (outcome.code === "OUTSIDE_VISIT_HOURS") {
       showPolicyBlock("Check-in unavailable", outcome.message);
       return true;
@@ -350,6 +377,11 @@ export function KioskBookingFlow({
 
     if (outcome.code === "KIOSK_DISABLED") {
       showPolicyBlock("Kiosk unavailable", outcome.message);
+      return true;
+    }
+
+    if (outcome.code === "HSE_REQUIRED") {
+      showPolicyBlock("HSE induction required", outcome.message);
       return true;
     }
 

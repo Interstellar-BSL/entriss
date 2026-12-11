@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { decideBatchDuplicate, splitVisitorName } from "./batch-registration";
+
+const now = new Date("2026-12-10T10:00:00.000Z");
+const open = new Date("2026-12-20T10:00:00.000Z");
+const closed = new Date("2026-12-01T10:00:00.000Z");
+
+describe("splitVisitorName", () => {
+  it("requires a first and last name", () => {
+    assert.equal(splitVisitorName("Ada"), null);
+    assert.deepEqual(splitVisitorName("Ada Lovelace"), {
+      firstName: "Ada",
+      lastName: "Lovelace",
+    });
+  });
+});
+
+describe("decideBatchDuplicate", () => {
+  it("creates a profile when nobody matches", () => {
+    assert.equal(
+      decideBatchDuplicate({
+        matched: false,
+        targetRequestId: "req-1",
+        links: [],
+        now,
+      }).outcome,
+      "create",
+    );
+  });
+
+  it("reuses an existing profile that is not on an active request", () => {
+    assert.equal(
+      decideBatchDuplicate({
+        matched: true,
+        targetRequestId: "req-1",
+        links: [
+          { accessRequestId: "req-old", reference: "REQ-OLD", windowEnd: closed },
+        ],
+        now,
+      }).outcome,
+      "reuse",
+    );
+  });
+
+  it("blocks a visitor already on this request", () => {
+    const decision = decideBatchDuplicate({
+      matched: true,
+      targetRequestId: "req-1",
+      links: [{ accessRequestId: "req-1", reference: "REQ0000057996", windowEnd: open }],
+      now,
+    });
+    assert.equal(decision.outcome, "already-on-request");
+  });
+
+  it("blocks a visitor on another request that is still open", () => {
+    const decision = decideBatchDuplicate({
+      matched: true,
+      targetRequestId: "req-1",
+      links: [{ accessRequestId: "req-2", reference: "REQ-OTHER", windowEnd: null }],
+      now,
+    });
+    assert.equal(decision.outcome, "active-elsewhere");
+  });
+});

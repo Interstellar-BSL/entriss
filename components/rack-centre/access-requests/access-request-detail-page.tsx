@@ -3,19 +3,96 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft } from "lucide-react";
 
-import { ErrorState } from "@/components/shared/error-state";
-import { TableSkeleton } from "@/components/shared/loading-state";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getAccessRequest } from "@/lib/api/access-requests";
+import { PrototypeBadge } from "@/components/rack-centre/visual";
+import { formatAccessDateTime, formatAccessWindow } from "@/components/rack-centre/widgets";
+import { formatSyncStatus } from "@/lib/integrations/odoo/odoo-sync-status";
+import {
+  getAccessRequest,
+  issuePreCheckInLink,
+  resendPreCheckInInvitation,
+  revokePreCheckInLink,
+  type InvitationEmailReceipt,
+} from "@/lib/api/access-requests";
 import { ApiError } from "@/lib/api/client";
 import type { AccessRequestDetail } from "@/lib/services/access-request.service";
 
 function formatWhen(value: string | null) {
-  if (!value) {
-    return "—";
+  return formatAccessDateTime(value) ?? "—";
+}
+
+function invitationLabel(status: string) {
+  switch (status) {
+    case "pending":
+      return "Pending";
+    case "sent":
+      return "Sent";
+    case "delivered":
+      return "Delivered";
+    case "failed":
+      return "Failed";
+    default:
+      return "Not sent";
   }
-  return new Date(value).toLocaleString();
+}
+
+function invitationResult(email: string | null, receipt: InvitationEmailReceipt) {
+  if (receipt.status === "sent" || receipt.status === "delivered") {
+    return `Invitation sent to ${email || "the visitor"}.`;
+  }
+  if (receipt.status === "pending") {
+    return "The invitation email is pending.";
+  }
+  return receipt.error ?? "The invitation email could not be sent.";
+}
+
+function preCheckLabel(status: string) {
+  if (status === "COMPLETED") {
+    return "Completed";
+  }
+  if (status === "IN_PROGRESS") {
+    return "In progress";
+  }
+  if (status === "EXPIRED") {
+    return "Expired";
+  }
+  if (status === "REVOKED") {
+    return "Revoked";
+  }
+  return "Not started";
+}
+
+function visitStatusLabel(status: string | null) {
+  switch (status) {
+    case "CHECKED_IN":
+      return "Checked in";
+    case "CHECKED_OUT":
+      return "Checked out";
+    case "APPROVED":
+      return "Approved";
+    case "PENDING":
+      return "Pending";
+    case "REJECTED":
+      return "Rejected";
+    case "CANCELLED":
+      return "Cancelled";
+    default:
+      return "No visit";
+  }
+}
+
+function odooCheckInLabel(status: string | null, known: boolean) {
+  if (!known) {
+    return "Not in snapshot";
+  }
+  if (status === "checked_in") {
+    return "Checked in";
+  }
+  if (status === "checked_out") {
+    return "Checked out";
+  }
+  return "Not arrived";
 }
 
 export function AccessRequestDetailPage() {
@@ -24,6 +101,8 @@ export function AccessRequestDetailPage() {
   const [record, setRecord] = useState<AccessRequestDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [linkNotice, setLinkNotice] = useState<string | null>(null);
+  const [linkBusy, setLinkBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!requestId) {
@@ -35,10 +114,9 @@ export function AccessRequestDetailPage() {
       const result = await getAccessRequest(requestId);
       setRecord(result.accessRequest);
     } catch (err) {
+      setRecord(null);
       setError(
-        err instanceof ApiError
-          ? err.message
-          : "Could not load this access request.",
+        err instanceof ApiError ? err.message : "Could not load this access request.",
       );
     } finally {
       setLoading(false);
@@ -49,81 +127,327 @@ export function AccessRequestDetailPage() {
     void load();
   }, [load]);
 
+  const approvedBy = record
+    ? record.approvedBy
+      ? record.approvedBy
+      : record.approvedAutomatically
+        ? "Approved automatically"
+        : "—"
+    : "—";
+
   return (
-    <div className="space-y-4">
-      <Link
-        href="/access-requests"
-        className="text-sm text-[var(--muted)] underline-offset-2 hover:underline"
-      >
-        All access requests
-      </Link>
-      {loading ? <TableSkeleton /> : null}
-      {!loading && error ? (
-        <ErrorState message={error} onRetry={() => void load()} />
-      ) : null}
-      {!loading && record ? (
-        <>
-          <div>
-            <h1 className="text-xl font-semibold text-[var(--foreground)]">
-              {record.reference || record.odooId}
-            </h1>
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              {record.companyName || "No company"} · {record.sourceStatus || "No status"}
-            </p>
+    <>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">
+            <span className="live-dot" /> VISITOR MANAGEMENT{" "}
+            <span className="eyebrow-separator">/</span> ACCESS REQUESTS
           </div>
-          <Card>
-            <CardHeader>
-              <CardTitle>Request</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
-              <p><span className="text-[var(--muted)]">Odoo id</span><br />{record.odooId}</p>
-              <p><span className="text-[var(--muted)]">Host</span><br />{record.hostLabel || "—"}</p>
-              <p><span className="text-[var(--muted)]">Location</span><br />{record.locationCode || "—"}</p>
-              <p>
-                <span className="text-[var(--muted)]">Window</span><br />
-                {formatWhen(record.windowStart)} – {formatWhen(record.windowEnd)}
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Visitors</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {record.visitors.length === 0 ? (
-                <p className="text-sm text-[var(--muted)]">No visitors on this request.</p>
-              ) : (
-                <ul className="space-y-2 text-sm">
-                  {record.visitors.map((visitor) => (
-                    <li key={visitor.id}>
-                      <span className="font-medium">{visitor.name}</span>
-                      {visitor.email ? ` · ${visitor.email}` : ""}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Access cards</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {record.cards.length === 0 ? (
-                <p className="text-sm text-[var(--muted)]">No cards on this request.</p>
-              ) : (
-                <ul className="space-y-2 text-sm">
-                  {record.cards.map((card) => (
-                    <li key={card.id}>
-                      {card.cardNumber} · {card.status}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-        </>
+          <h1>Access request</h1>
+          <p>Imported request, visitors, and access cards.</p>
+        </div>
+      </div>
+
+      {loading ? <p className="empty">Loading access request…</p> : null}
+      {!loading && error ? (
+        <p className="notice alert" role="alert">
+          {error}{" "}
+          <button type="button" className="text-action" onClick={() => void load()}>
+            Retry
+          </button>
+        </p>
       ) : null}
-    </div>
+
+      {!loading && record ? (
+        <div className="page-grid">
+          <div className="page-stack">
+            <section className="panel content-card">
+              <Link href="/access-requests" className="back-link">
+                <ArrowLeft size={14} aria-hidden /> All requests
+              </Link>
+              <div className="detail-title">
+                <div>
+                  <h2>{record.reference || record.odooId}</h2>
+                  <p>{record.companyName || "No organization"}</p>
+                </div>
+                <PrototypeBadge>{record.sourceStatus || "Imported"}</PrototypeBadge>
+              </div>
+              <div className="form-actions">
+                <Link href={`/access-requests/batch?request=${record.id}`} className="primary-btn">
+                  Add visitor
+                </Link>
+              </div>
+              <div className="info-list">
+                {[
+                  ["COMPANY", record.companyName || "—"],
+                  ["HOST", record.hostLabel || "—"],
+                  ["VISIT DATE", formatAccessWindow(record.windowStart, record.windowEnd) ?? "—"],
+                  ["LOCATION", record.locationCode || "—"],
+                  [
+                    "VISITORS",
+                    `${record.originalVisitorCount} / ${record.visitorCount}`,
+                  ],
+                  ["PURPOSE", record.purpose || "—"],
+                  ["REQUESTED BY", record.requestedBy || "—"],
+                  ["APPROVED BY", approvedBy],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <small>{label}</small>
+                    <strong>{value}</strong>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="panel">
+              <div className="panel-header">
+                <div>
+                  <h2>Visitors</h2>
+                  <p>People named on this request</p>
+                </div>
+              </div>
+              {linkNotice ? (
+                <p className="notice" role="status">
+                  {linkNotice}
+                </p>
+              ) : null}
+              {record.visitors.length === 0 ? (
+                <p className="empty">This request has no imported visitors.</p>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>VISITOR</th>
+                        <th>COMPANY</th>
+                        <th>EMAIL</th>
+                        <th>PHONE</th>
+                        <th>STATUS</th>
+                        <th>ACCESS WINDOW</th>
+                        <th>ARRIVAL</th>
+                        <th>PRE-CHECK-IN</th>
+                        <th>INVITATION</th>
+                        <th>LAST SENT</th>
+                        <th>IDENTITY</th>
+                        <th>QR</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {record.visitors.map((visitor) => (
+                        <tr key={visitor.id}>
+                          <td>
+                            <strong>{visitor.name}</strong>
+                            {visitor.addedLocally ? (
+                              <span className="source-note">Added in Rack Centre</span>
+                            ) : null}
+                          </td>
+                          <td>{visitor.company || "—"}</td>
+                          <td>{visitor.email || "—"}</td>
+                          <td>{visitor.phone || "—"}</td>
+                          <td>
+                            <PrototypeBadge>
+                              {visitStatusLabel(visitor.visitStatus)}
+                            </PrototypeBadge>
+                            <span className="source-note">
+                              Odoo: {odooCheckInLabel(visitor.checkInStatus, visitor.checkInKnown)}
+                            </span>
+                          </td>
+                          <td>
+                            {formatAccessWindow(visitor.windowStart, visitor.windowEnd) ?? "—"}
+                          </td>
+                          <td>
+                            {visitor.arrivalState === "unset"
+                              ? "—"
+                              : visitor.arrivalState === "allowed"
+                                ? "Within window"
+                                : visitor.arrivalMessage ?? "Outside window"}
+                          </td>
+                          <td>
+                            <PrototypeBadge>
+                              {visitor.preCheckInStatus === "IN_PROGRESS"
+                                ? `${preCheckLabel(visitor.preCheckInStatus)} · ${visitor.preCheckInPercent}%`
+                                : preCheckLabel(visitor.preCheckInStatus)}
+                            </PrototypeBadge>
+                          </td>
+                          <td>
+                            <PrototypeBadge>
+                              {invitationLabel(visitor.invitationEmailStatus)}
+                            </PrototypeBadge>
+                          </td>
+                          <td>{formatWhen(visitor.invitationLastSentAt)}</td>
+                          <td>
+                            <PrototypeBadge>{visitor.identityStatus}</PrototypeBadge>
+                          </td>
+                          <td>{visitor.qrAvailable ? "Ready" : "Not available"}</td>
+                          <td>
+                            <button
+                              type="button"
+                              className="outline-btn"
+                              disabled={linkBusy === visitor.id}
+                              onClick={() => {
+                                if (!requestId) {
+                                  return;
+                                }
+                                const canResend =
+                                  visitor.preCheckInStatus === "IN_PROGRESS" ||
+                                  visitor.preCheckInStatus === "COMPLETED";
+                                setLinkBusy(visitor.id);
+                                setLinkNotice(null);
+                                const action = canResend
+                                  ? resendPreCheckInInvitation(requestId, visitor.id)
+                                  : issuePreCheckInLink(requestId, visitor.id);
+                                void action
+                                  .then((issued) => {
+                                    setLinkNotice(invitationResult(visitor.email, issued.email));
+                                    return load();
+                                  })
+                                  .catch((err: unknown) => {
+                                    setLinkNotice(
+                                      err instanceof ApiError
+                                        ? err.message
+                                        : "The invitation email could not be sent.",
+                                    );
+                                  })
+                                  .finally(() => setLinkBusy(null));
+                              }}
+                            >
+                              {visitor.preCheckInStatus === "IN_PROGRESS" ||
+                              visitor.preCheckInStatus === "COMPLETED"
+                                ? "Resend invitation"
+                                : "Send invitation"}
+                            </button>
+                            {visitor.preCheckInStatus === "IN_PROGRESS" || visitor.preCheckInStatus === "COMPLETED" ? (
+                              <button
+                                type="button"
+                                className="outline-btn"
+                                disabled={linkBusy === visitor.id}
+                                onClick={() => {
+                                  if (!requestId) {
+                                    return;
+                                  }
+                                  setLinkBusy(visitor.id);
+                                  void revokePreCheckInLink(requestId, visitor.id)
+                                    .then(() => {
+                                      setLinkNotice("This invitation link has been revoked.");
+                                      return load();
+                                    })
+                                    .catch((err: unknown) => {
+                                      setLinkNotice(
+                                        err instanceof ApiError
+                                          ? err.message
+                                          : "Could not revoke the invitation link.",
+                                      );
+                                    })
+                                    .finally(() => setLinkBusy(null));
+                                }}
+                              >
+                                Revoke
+                              </button>
+                            ) : null}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section className="panel">
+              <div className="panel-header">
+                <div>
+                  <h2>Access cards</h2>
+                  <p>Cards issued for this request</p>
+                </div>
+              </div>
+              {record.cards.length === 0 ? (
+                <p className="empty">No card number was issued for this request.</p>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>CARD NUMBER</th>
+                        <th>STATUS</th>
+                        <th>VALID FROM</th>
+                        <th>VALID UNTIL</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {record.cards.map((card) => (
+                        <tr key={card.id}>
+                          <td>
+                            <strong>{card.cardNumber}</strong>
+                          </td>
+                          <td>
+                            <PrototypeBadge>{card.status}</PrototypeBadge>
+                          </td>
+                          <td>{formatWhen(card.validFrom)}</td>
+                          <td>{formatWhen(card.validTo)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </div>
+
+          <section className="panel content-card">
+            <h2>Sync</h2>
+            <p>Last import recorded for this request.</p>
+            <div className="info-list">
+              <div>
+                <small>STATUS</small>
+                <strong>
+                  <PrototypeBadge>
+                    {formatSyncStatus(record.syncStatus)}
+                  </PrototypeBadge>
+                </strong>
+              </div>
+              <div>
+                <small>LAST SYNC</small>
+                <strong>{formatWhen(record.lastSyncAt)}</strong>
+              </div>
+              <div>
+                <small>IMPORTED</small>
+                <strong>{formatWhen(record.createdAt)}</strong>
+              </div>
+            </div>
+            {record.importRuns.length === 0 ? (
+              <p className="empty">This request is not linked to a sync run.</p>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>STATUS</th>
+                      <th>TRIGGER</th>
+                      <th>STARTED</th>
+                      <th>FINISHED</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {record.importRuns.map((run) => (
+                      <tr key={run.id}>
+                        <td>
+                          <PrototypeBadge>
+                            {run.status.charAt(0) + run.status.slice(1).toLowerCase()}
+                          </PrototypeBadge>
+                        </td>
+                        <td>{run.trigger.charAt(0) + run.trigger.slice(1).toLowerCase()}</td>
+                        <td>{formatWhen(run.startedAt)}</td>
+                        <td>{formatWhen(run.finishedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      ) : null}
+    </>
   );
 }

@@ -52,6 +52,12 @@ export const updateOrganizationSettingsSchema = z
       .object({
         qrRequired: z.boolean().optional(),
         manualOverrideAllowed: z.boolean().optional(),
+        earlyArrivalGraceMinutes: z.number().int().min(0).max(1440).optional(),
+        lateArrivalGraceMinutes: z.number().int().min(0).max(1440).optional(),
+        hseRequired: z.boolean().optional(),
+        identityVerificationRequired: z.boolean().optional(),
+        fallbackBranchId: z.string().min(1).nullable().optional(),
+        fallbackHostMemberId: z.string().min(1).nullable().optional(),
       })
       .optional(),
     notifications: z
@@ -89,7 +95,6 @@ export const setFeatureFlagSchema = z.object({
     FEATURE_FLAGS.ENABLE_PHOTO_CAPTURE,
     FEATURE_FLAGS.ENABLE_PRE_REGISTRATION,
     FEATURE_FLAGS.ENABLE_VISITOR_BLACKLIST,
-    FEATURE_FLAGS.RACK_CENTRE_POC,
   ]),
   value: z.union([z.boolean(), z.string(), z.record(z.string(), z.unknown())]),
   description: z.string().trim().max(500).optional(),

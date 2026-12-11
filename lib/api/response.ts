@@ -183,12 +183,22 @@ export function handleApiError(err: unknown) {
             err.code === "VISIT_NOT_FOUND" ||
             err.code === "BRANCH_NOT_FOUND" ||
             err.code === "MEMBER_NOT_FOUND" ||
-            err.code === "ACCESS_REQUEST_NOT_FOUND"
+            err.code === "ACCESS_REQUEST_NOT_FOUND" ||
+            err.code === "FEATURE_FLAG_UNKNOWN" ||
+            err.code === "PRECHECK_INVALID"
           ? 404
+          : err.code === "PRECHECK_EXPIRED" || err.code === "PRECHECK_REVOKED"
+            ? 410
+            : err.code === "PRECHECK_INCOMPLETE"
+              ? 409
           : err.code === "RACK_CENTRE_DISABLED"
             ? 403
             : err.code === "NOT_IMPLEMENTED"
               ? 501
+              : err.code === "ODOO_SYNC_FAILED"
+                ? 502
+                : err.code === "ODOO_NOT_CONFIGURED"
+                  ? 400
           : err.code === "FORBIDDEN" || err.code === "LAST_OWNER"
             ? 403
           : err.code === "BRANCH_CODE_TAKEN" || err.code === "BRANCH_CONFLICT"

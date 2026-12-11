@@ -716,6 +716,14 @@ export function KioskQrFlow({
       return true;
     }
 
+    if (outcome.code === "ACCESS_TOO_EARLY" || outcome.code === "ACCESS_WINDOW_EXPIRED") {
+      showPolicyBlock(
+        outcome.code === "ACCESS_TOO_EARLY" ? "Too early" : "Access window closed",
+        outcome.message,
+      );
+      return true;
+    }
+
     if (outcome.code === "OUTSIDE_VISIT_HOURS") {
       appendKioskQrDebugEvent("KIOSK QR", "check-in blocked", {
         reason: "outside-operating-hours",
@@ -726,6 +734,11 @@ export function KioskQrFlow({
 
     if (outcome.code === "KIOSK_DISABLED") {
       showPolicyBlock("Kiosk unavailable", outcome.message);
+      return true;
+    }
+
+    if (outcome.code === "HSE_REQUIRED") {
+      showPolicyBlock("HSE induction required", outcome.message);
       return true;
     }
 

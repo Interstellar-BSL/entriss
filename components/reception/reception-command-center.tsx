@@ -17,6 +17,7 @@ import {
 } from "@/components/reception/reception-ui";
 import { RecentVisitorsPanel } from "@/components/reception/recent-visitors-panel";
 import { ReceptionCommandFastActions } from "@/components/reception/reception-command-fast-actions";
+import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -27,6 +28,7 @@ import {
   type ReceptionPendingApprovalRow,
 } from "@/lib/api/reception";
 import { LIVE_ACTIVITY_REFRESH_MS } from "@/lib/reception/live-activity-feed";
+import { formatDisplayDateTime } from "@/lib/datetime/display";
 import { cn } from "@/lib/utils/cn";
 
 const DASHBOARD_REFRESH_MS = LIVE_ACTIVITY_REFRESH_MS;
@@ -43,16 +45,7 @@ function formatTime(value: string | null | undefined) {
 }
 
 function formatWhen(value: string | null | undefined) {
-  if (!value) {
-    return "—";
-  }
-
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
+  return formatDisplayDateTime(value) ?? "—";
 }
 
 function formatDuration(minutes: number) {
@@ -318,6 +311,7 @@ export const ReceptionCommandCenter = memo(function ReceptionCommandCenter({
   onFocusSearch,
   onOperationalCountChange,
 }: ReceptionCommandCenterProps) {
+  const rackCentre = useRackCentreVisual();
   const [dashboard, setDashboard] = useState<ReceptionDashboard | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -391,7 +385,9 @@ export const ReceptionCommandCenter = memo(function ReceptionCommandCenter({
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--foreground)]">Command center</h2>
+          <h2 className="text-sm font-semibold text-[var(--foreground)]">
+            {rackCentre ? "Today" : "Command center"}
+          </h2>
           <p className="text-[11px] text-[var(--muted)]">
             Today&apos;s operations at a glance
           </p>
@@ -452,7 +448,8 @@ export const ReceptionCommandCenter = memo(function ReceptionCommandCenter({
         </div>
       ) : null}
 
-      {dashboard?.metrics.manualOverridesToday ? (
+      {dashboard?.metrics.manualOverridesToday &&
+      dashboard.metrics.manualOverridesToday.total > 0 ? (
         <div className="rounded-md border border-amber-200 bg-amber-50/60 px-3 py-2.5">
           <p className="text-xs font-medium text-amber-900">
             Manual overrides today: {dashboard.metrics.manualOverridesToday.total}
@@ -464,7 +461,9 @@ export const ReceptionCommandCenter = memo(function ReceptionCommandCenter({
         </div>
       ) : null}
 
-      <ReceptionCommandFastActions onScanQr={onScanQr} onSearch={onFocusSearch} />
+      {rackCentre ? null : (
+        <ReceptionCommandFastActions onScanQr={onScanQr} onSearch={onFocusSearch} />
+      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <DashboardSection

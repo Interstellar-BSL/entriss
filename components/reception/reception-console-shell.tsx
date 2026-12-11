@@ -9,6 +9,8 @@ import { KioskPendingApprovalScreen } from "@/components/kiosk/kiosk-pending-app
 import { LiveActivityPanel } from "@/components/reception/live-activity-panel";
 import { QrScannerDrawer } from "@/components/reception/qr-scanner-drawer";
 import { ReceptionActionBar } from "@/components/reception/reception-action-bar";
+import { RackCentreScreen } from "@/components/rack-centre/screen";
+import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { ReceptionCommandCenter } from "@/components/reception/reception-command-center";
 import { ReceptionOperationsWorkspace } from "@/components/reception/reception-operations-workspace";
 import {
@@ -81,6 +83,7 @@ function toVisitorRecord(
 }
 
 export function ReceptionConsoleShell() {
+  const rackCentre = useRackCentreVisual();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const actionLockRef = useRef(false);
 
@@ -663,31 +666,31 @@ export function ReceptionConsoleShell() {
     onOpenVisitDetails: handleOpenVisitDetails,
   };
 
-  return (
-    <div className="space-y-4">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--foreground)]">
-            Reception
-          </h1>
-          <p className="mt-0.5 text-sm text-[var(--muted)]">
-            Operational console for visitor check-in and front-desk workflows
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/visits/new">
-            <Button type="button" variant="secondary" size="sm" className="h-8 text-xs">
-              Schedule visit
-            </Button>
-          </Link>
-          <Link href="/kiosk">
-            <Button type="button" variant="ghost" size="sm" className="h-8 text-xs">
-              Open kiosk
-            </Button>
-          </Link>
-        </div>
-      </header>
+  const headingActions = (
+    <>
+      <Link href="/visits/new" className={rackCentre ? "outline-btn" : undefined}>
+        {rackCentre ? (
+          "Schedule visit"
+        ) : (
+          <Button type="button" variant="secondary" size="sm" className="h-8 text-xs">
+            Schedule visit
+          </Button>
+        )}
+      </Link>
+      <Link href="/kiosk" className={rackCentre ? "primary-btn" : undefined}>
+        {rackCentre ? (
+          "Open kiosk"
+        ) : (
+          <Button type="button" variant="ghost" size="sm" className="h-8 text-xs">
+            Open kiosk
+          </Button>
+        )}
+      </Link>
+    </>
+  );
 
+  const consoleBody = (
+    <div className="space-y-4">
       <ReceptionActionBar
         permissions={permissions}
         pendingApprovals={pendingApprovals}
@@ -900,6 +903,37 @@ export function ReceptionConsoleShell() {
         onClose={() => setOverrideTarget(null)}
         onConfirm={(payload) => void handleForceOverrideConfirm(payload)}
       />
+    </div>
+  );
+
+  if (rackCentre) {
+    return (
+      <div className="rc-reception">
+        <RackCentreScreen
+          section="Reception"
+          title="Reception"
+          description="Arrivals, check-in, and departures."
+        >
+          {consoleBody}
+        </RackCentreScreen>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--foreground)]">
+            Reception
+          </h1>
+          <p className="mt-0.5 text-sm text-[var(--muted)]">
+            Operational console for visitor check-in and front-desk workflows
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">{headingActions}</div>
+      </header>
+      {consoleBody}
     </div>
   );
 }

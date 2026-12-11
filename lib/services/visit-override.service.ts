@@ -3,6 +3,9 @@ import { invalidateAnalyticsOnOverride } from "@/lib/analytics/cache/cache-inval
 import { emitNotification, projectVisitStatusNotification } from "@/lib/notifications/projector";
 import { triggerSnapshotRebuild } from "@/lib/analytics/snapshots/snapshot-rebuild";
 import { writeAuditLog } from "@/lib/audit/logger";
+import { assertVisitArrivalAllowed } from "@/lib/rack-centre/access-window.service";
+import { noteHseOverride } from "@/lib/rack-centre/hse.service";
+import { publishVisitMovement } from "@/lib/rack-centre/odoo-outbound.service";
 import { prisma } from "@/lib/db/client";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { requirePermission } from "@/lib/tenant/tenant-context";
@@ -70,6 +73,20 @@ export async function forceVisitCheckIn(
   }
 
   const now = new Date();
+
+  await assertVisitArrivalAllowed(ctx, {
+    visitId: existing.id,
+    visitorId: existing.visitorId,
+    odooAccessRequestId: existing.odooAccessRequestId,
+    windowStart: existing.windowStart,
+    windowEnd: existing.windowEnd,
+    timeZone: existing.branch.timezone,
+  });
+  await noteHseOverride(ctx, {
+    visitId: existing.id,
+    visitorId: existing.visitorId,
+    reason: payload.reason,
+  });
 
   const visit = await prisma.$transaction(async (tx) => {
     const updated = await tx.visit.update({
@@ -140,6 +157,7 @@ export async function forceVisitCheckIn(
     actorId: ctx.userId,
   });
 
+  await publishVisitMovement(ctx, visit.id, "CHECK_IN");
   return visit;
 }
 
@@ -239,6 +257,7 @@ export async function forceVisitCheckOut(
     actorId: ctx.userId,
   });
 
+  await publishVisitMovement(ctx, visit.id, "CHECK_OUT");
   return visit;
 }
 

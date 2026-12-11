@@ -3,6 +3,7 @@
 import { useSession } from "next-auth/react";
 import { useCallback, useMemo, useState } from "react";
 
+import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { KioskBookingFlow } from "@/components/kiosk/kiosk-booking-flow";
 import type { KioskBranding } from "@/components/kiosk/kiosk-branding";
 import { KioskHome } from "@/components/kiosk/kiosk-home";
@@ -28,7 +29,9 @@ function KioskShellContent() {
     branding: orgBranding,
     qrCheckInEnabled,
   } = useKioskOperational();
+  const rackCentre = useRackCentreVisual();
   const [screen, setScreen] = useState<KioskScreen>("home");
+  const [bookingQuery, setBookingQuery] = useState("");
 
   const branding = useMemo<KioskBranding>(
     () => ({
@@ -38,13 +41,15 @@ function KioskShellContent() {
     [orgBranding, session?.user?.organizationName],
   );
 
-  useKioskLockdown();
+  useKioskLockdown(!rackCentre);
 
   const goHome = useCallback(() => {
+    setBookingQuery("");
     setScreen("home");
   }, []);
 
-  const goBooking = useCallback(() => {
+  const goBooking = useCallback((query = "") => {
+    setBookingQuery(query);
     setScreen("booking");
   }, []);
 
@@ -83,7 +88,11 @@ function KioskShellContent() {
           onRegister={allowWalkIns ? goRegister : undefined}
         />
       ) : screen === "booking" ? (
-        <KioskBookingFlow onBack={goHome} onTryBooking={goBooking} />
+        <KioskBookingFlow
+          onBack={goHome}
+          onTryBooking={() => goBooking()}
+          initialQuery={bookingQuery}
+        />
       ) : screen === "register" ? (
         <KioskRegisterFlow onBack={goHome} onTryBooking={goBooking} />
       ) : (
@@ -92,6 +101,7 @@ function KioskShellContent() {
           allowWalkIns={allowWalkIns}
           qrEnabled={qrCheckInEnabled}
           onSelect={setScreen}
+          onSearch={goBooking}
         />
       )}
     </div>

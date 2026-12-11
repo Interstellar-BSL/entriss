@@ -22,7 +22,9 @@ import {
   buildOrganizationSettingsPayload,
 } from "@/lib/settings/serialize";
 import { isPrismaKnownRequestError } from "@/lib/db/prisma-errors";
-import type { FeatureFlagKey } from "@/lib/settings/feature-flags";
+import { isRackCentrePocEnabled } from "@/lib/rack-centre/flag";
+import { presentOrganizationSettings, rackCentreSettingsRequested } from "@/lib/rack-centre/tenant";
+import { FEATURE_FLAGS, type FeatureFlagKey } from "@/lib/settings/feature-flags";
 import { requirePermission } from "@/lib/tenant/tenant-context";
 import type { TenantContext } from "@/lib/tenant/tenant-context";
 import {
@@ -59,14 +61,24 @@ export async function getOrganizationSettings(ctx: TenantContext) {
       resolveOrganizationConfig(ctx),
     ]);
 
+    const rackCentre = await isRackCentrePocEnabled(ctx.organizationId);
     if (!settings) {
-      return buildDefaultOrganizationSettingsPayload(ctx.organizationId);
+      return presentOrganizationSettings(
+        buildDefaultOrganizationSettingsPayload(ctx.organizationId),
+        rackCentre,
+      );
     }
 
-    return buildOrganizationSettingsPayload(settings, config);
+    return presentOrganizationSettings(
+      buildOrganizationSettingsPayload(settings, config),
+      rackCentre,
+    );
   } catch (err) {
     if (isSchemaDriftError(err)) {
-      return buildDefaultOrganizationSettingsPayload(ctx.organizationId);
+      return presentOrganizationSettings(
+        buildDefaultOrganizationSettingsPayload(ctx.organizationId),
+        await isRackCentrePocEnabled(ctx.organizationId),
+      );
     }
     throw err;
   }
@@ -77,6 +89,15 @@ export async function updateOrganizationSettings(
   input: UpdateOrganizationSettingsInput,
 ) {
   enforceUserManagement(ctx);
+  if (
+    rackCentreSettingsRequested(input.checkIn) &&
+    !(await isRackCentrePocEnabled(ctx.organizationId))
+  ) {
+    throw new ServiceError(
+      "RACK_CENTRE_DISABLED",
+      "Rack Centre settings are not available for this organization",
+    );
+  }
 
   const data = updateOrganizationSettingsSchema.parse(input);
   await ensureOrganizationSettings(ctx);
@@ -123,6 +144,24 @@ export async function updateOrganizationSettings(
     if (data.checkIn.manualOverrideAllowed !== undefined) {
       updateData.manualOverrideAllowed = data.checkIn.manualOverrideAllowed;
     }
+    if (data.checkIn.earlyArrivalGraceMinutes !== undefined) {
+      updateData.earlyArrivalGraceMinutes = data.checkIn.earlyArrivalGraceMinutes;
+    }
+    if (data.checkIn.lateArrivalGraceMinutes !== undefined) {
+      updateData.lateArrivalGraceMinutes = data.checkIn.lateArrivalGraceMinutes;
+    }
+    if (data.checkIn.hseRequired !== undefined) {
+      updateData.hseRequired = data.checkIn.hseRequired;
+    }
+    if (data.checkIn.identityVerificationRequired !== undefined) {
+      updateData.identityVerificationRequired = data.checkIn.identityVerificationRequired;
+    }
+    if (data.checkIn.fallbackBranchId !== undefined) {
+      updateData.rackCentreFallbackBranchId = data.checkIn.fallbackBranchId;
+    }
+    if (data.checkIn.fallbackHostMemberId !== undefined) {
+      updateData.rackCentreFallbackHostMemberId = data.checkIn.fallbackHostMemberId;
+    }
   }
 
   if (data.notifications) {
@@ -131,6 +170,37 @@ export async function updateOrganizationSettings(
     }
     if (data.notifications.smsEnabled !== undefined) {
       updateData.smsEnabled = data.notifications.smsEnabled;
+    }
+  }
+
+  const fallbackBranchId = data.checkIn?.fallbackBranchId;
+  if (fallbackBranchId) {
+    const branch = await prisma.branch.findFirst({
+      where: {
+        id: fallbackBranchId,
+        organizationId: ctx.organizationId,
+        isActive: true,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    if (!branch) {
+      throw new ServiceError("VALIDATION_ERROR", "Choose an active branch in this organization.");
+    }
+  }
+  const fallbackHostMemberId = data.checkIn?.fallbackHostMemberId;
+  if (fallbackHostMemberId) {
+    const host = await prisma.organizationMember.findFirst({
+      where: {
+        id: fallbackHostMemberId,
+        organizationId: ctx.organizationId,
+        isActive: true,
+        deactivatedAt: null,
+      },
+      select: { id: true },
+    });
+    if (!host) {
+      throw new ServiceError("VALIDATION_ERROR", "Choose an active host in this organization.");
     }
   }
 
@@ -147,7 +217,10 @@ export async function updateOrganizationSettings(
   }
 
   const config = await resolveOrganizationConfig(ctx);
-  return buildOrganizationSettingsPayload(settings, config);
+  return presentOrganizationSettings(
+    buildOrganizationSettingsPayload(settings, config),
+    await isRackCentrePocEnabled(ctx.organizationId),
+  );
 }
 
 export async function initializeOrganizationSettings(
@@ -430,6 +503,9 @@ async function assertBranchInOrganization(
 
 export async function getFeatureFlag(ctx: TenantContext, key: FeatureFlagKey) {
   enforceUserManagement(ctx);
+  if (key === FEATURE_FLAGS.RACK_CENTRE_POC) {
+    throw new ServiceError("FEATURE_FLAG_UNKNOWN", "Unknown feature flag");
+  }
 
   const flag = await prisma.featureFlag.findUnique({
     where: {
@@ -455,6 +531,9 @@ export async function setFeatureFlag(
   description?: string,
 ) {
   enforceUserManagement(ctx);
+  if (key === FEATURE_FLAGS.RACK_CENTRE_POC) {
+    throw new ServiceError("FEATURE_FLAG_UNKNOWN", "Unknown feature flag");
+  }
 
   const parsed = setFeatureFlagSchema.parse({ key, value, description });
 

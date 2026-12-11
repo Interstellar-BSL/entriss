@@ -23,6 +23,7 @@ export const PUBLIC_UI_PATH_PREFIXES = [
   "/setup-password",
   "/forgot-password",
   "/reset-password",
+  "/pre-check-in",
 ] as const;
 
 export interface MiddlewareAuthClaims {
@@ -82,12 +83,29 @@ export function isPublicAuthApiPath(pathname: string, method = "GET"): boolean {
   return false;
 }
 
+export function isPublicPreCheckInApiPath(pathname: string, method = "GET"): boolean {
+  if (
+    (method === "GET" || method === "POST" || method === "PATCH") &&
+    /^\/api\/v1\/pre-check-in\/[^/]+$/.test(pathname)
+  ) {
+    return true;
+  }
+  if (method === "GET" && /^\/api\/v1\/pre-check-in\/[^/]+\/qr$/.test(pathname)) {
+    return true;
+  }
+  if (method === "POST" && /^\/api\/v1\/pre-check-in\/[^/]+\/identity$/.test(pathname)) {
+    return true;
+  }
+  return false;
+}
+
 export function isPublicApiPath(pathname: string, method = "GET"): boolean {
   return (
     PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
     isPublicUnauthenticatedApiPath(pathname) ||
     isPublicInviteApiPath(pathname, method) ||
-    isPublicAuthApiPath(pathname, method)
+    isPublicAuthApiPath(pathname, method) ||
+    isPublicPreCheckInApiPath(pathname, method)
   );
 }
 

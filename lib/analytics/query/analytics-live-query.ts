@@ -1,6 +1,10 @@
 import { VisitStatus } from "@prisma/client";
 import { resolveAnalyticsDateRange } from "@/lib/analytics/date-ranges";
 import { prisma } from "@/lib/db/client";
+import {
+  isRackCentreDataIsolated,
+  rackCentreVisitWhere,
+} from "@/lib/rack-centre/data-scope";
 import { getActivityStream } from "@/lib/services/activity-stream.service";
 import type { AnalyticsDashboardResult } from "@/lib/services/analytics-dashboard.service";
 import type { BranchAnalyticsResult } from "@/lib/services/analytics-branch.service";
@@ -36,9 +40,12 @@ async function countVisitsInRange(
   to: Date,
   branchId?: string,
 ) {
+  const isolated = await isRackCentreDataIsolated(ctx.organizationId);
+
   return prisma.visit.count({
     where: {
       organizationId: ctx.organizationId,
+      ...rackCentreVisitWhere(isolated),
       createdAt: { gte: from, lte: to },
       ...(branchId ? { branchId } : {}),
     },

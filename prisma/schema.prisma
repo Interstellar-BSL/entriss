@@ -50,6 +50,8 @@ model User {
   sentInvites OrganizationInvite[] @relation("InviteSender")
   visitEvents VisitEvent[]
   auditLogs   AuditLog[]
+  registrationExceptions RegistrationException[]
+  hseCompletions HseCompletion[]
   visitsCheckedIn  Visit[] @relation("VisitCheckedInBy")
   visitsCheckedOut Visit[] @relation("VisitCheckedOutBy")
   visitorNotesCreated VisitorNote[] @relation("VisitorNoteCreatedBy")
@@ -160,6 +162,13 @@ model Organization {
   odooAccessRequests   OdooAccessRequest[]
   odooRequestVisitors  OdooRequestVisitor[]
   accessCards          AccessCard[]
+  preCheckIns          PreCheckIn[]
+  registrationExceptions RegistrationException[]
+  hseRequirements HseRequirement[]
+  hseCompletions HseCompletion[]
+  hseValidities HseValidity[]
+  identityVerifications IdentityVerification[]
+  odooOutboundEvents OdooOutboundEvent[]
   integrationConnections IntegrationConnection[]
 
   @@index([slug])
@@ -229,6 +238,20 @@ model OrganizationSettings {
   // Check-in settings
   qrRequired              Boolean @default(true)
   manualOverrideAllowed   Boolean @default(true)
+  /// Minutes before the access window when arrival is still allowed. Rack Centre only.
+  earlyArrivalGraceMinutes Int @default(0)
+  /// Minutes after the access window when arrival is still allowed. Rack Centre only.
+  lateArrivalGraceMinutes  Int @default(0)
+  /// When true, Rack Centre check-in requires a completed, unexpired HSE induction.
+  hseRequired Boolean @default(false)
+  /// SIMULATED records outbound events locally. LIVE reports that Odoo has no write API.
+  odooOutboundMode String @default("SIMULATED") @db.VarChar(20)
+  /// When true, a Rack Centre visit QR is issued only after identity verification succeeds.
+  identityVerificationRequired Boolean @default(false)
+  /// Used when an imported request does not match an Entriss branch. Rack Centre only.
+  rackCentreFallbackBranchId String?
+  /// Used when an imported host name does not match a member. Rack Centre only.
+  rackCentreFallbackHostMemberId String?
 
   // Notification settings
   emailEnabled Boolean @default(true)
@@ -472,6 +495,10 @@ model Visitor {
   operationalNotes VisitorNote[]
   odooRequestVisitors OdooRequestVisitor[]
   accessCards  AccessCard[]
+  preCheckIns  PreCheckIn[]
+  registrationExceptions RegistrationException[]
+  hseCompletions HseCompletion[]
+  identityVerifications IdentityVerification[]
 
   @@unique([organizationId, odooPartnerId])
   @@index([organizationId, createdAt])
@@ -552,6 +579,8 @@ model Visit {
   events    VisitEvent[]
   odooAccessRequest OdooAccessRequest? @relation(fields: [odooAccessRequestId], references: [id], onDelete: SetNull)
   odooRequestVisitor OdooRequestVisitor?
+  registrationExceptions RegistrationException[]
+  hseCompletions HseCompletion[]
 
   @@index([organizationId, status])
   @@index([organizationId, odooAccessRequestId])
@@ -655,10 +684,14 @@ model EmailDeliveryLog {
   lastError      String?   @db.Text
   createdAt      DateTime  @default(now())
   sentAt         DateTime?
+  deliveredAt    DateTime?
+  /// Set for a Rack Centre pre-check-in invitation. The invitation token is not stored here.
+  preCheckInId   String?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, visitId])
+  @@index([organizationId, preCheckInId])
   @@index([organizationId, emailType, createdAt])
   @@map("email_delivery_logs")
 }
@@ -825,6 +858,7 @@ enum OdooSyncStatus {
   SUCCEEDED
   PARTIAL
   FAILED
+  ABANDONED
 }
 
 enum AccessCardStatus {
@@ -847,6 +881,8 @@ model OdooSyncRun {
   status         OdooSyncStatus  @default(RUNNING)
   startedAt      DateTime        @default(now())
   finishedAt     DateTime?
+  /// Last time this run recorded import progress. Used to abandon a stalled run.
+  lastProgressAt DateTime?
 
   requestsSeen      Int @default(0)
   requestsCreated   Int @default(0)
@@ -868,6 +904,85 @@ model OdooSyncRun {
   @@index([organizationId, startedAt])
   @@index([organizationId, status])
   @@map("odoo_sync_runs")
+}
+
+enum OdooOutboundMode {
+  SIMULATED
+  LIVE
+}
+
+enum OdooOutboundEventType {
+  VISITOR_ADDED
+  CHECK_IN
+  CHECK_OUT
+}
+
+enum OdooOutboundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+/// An Entriss change waiting to be reflected in Odoo.
+/// The live API has no write endpoint, so delivery is simulated unless mode is LIVE.
+model OdooOutboundEvent {
+  id               String                 @id @default(cuid())
+  organizationId   String
+  idempotencyKey   String                 @db.VarChar(180)
+  eventType        OdooOutboundEventType
+  status           OdooOutboundStatus     @default(PENDING)
+  mode             OdooOutboundMode       @default(SIMULATED)
+  attemptCount     Int                    @default(0)
+  retryable        Boolean                @default(true)
+  accessRequestId  String?
+  visitorId        String?
+  visitId          String?
+  reference        String?                @db.VarChar(128)
+  payload          Json
+  response         Json?
+  errorSummary     String?                @db.Text
+  lastAttemptAt    DateTime?
+  nextAttemptAt    DateTime?
+  succeededAt      DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, status, nextAttemptAt])
+  @@index([organizationId, createdAt])
+  @@map("odoo_outbound_events")
+}
+
+enum IdentityVerificationStatus {
+  NOT_STARTED
+  PENDING
+  VERIFIED
+  FAILED
+  MANUAL_REVIEW
+}
+
+/// Prembly outcome for a visitor. The identity number is never stored.
+model IdentityVerification {
+  id             String                     @id @default(cuid())
+  organizationId String
+  visitorId      String
+  visitId        String?
+  provider       String                     @default("Prembly") @db.VarChar(40)
+  status         IdentityVerificationStatus @default(NOT_STARTED)
+  reference      String?                    @db.VarChar(80)
+  responseCode   String?                    @db.VarChar(8)
+  checkedAt      DateTime?
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  visitor      Visitor      @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, visitorId])
+  @@index([organizationId, status])
+  @@map("identity_verifications")
 }
 
 model OdooAccessRequest {
@@ -897,6 +1012,8 @@ model OdooAccessRequest {
   requestVisitors OdooRequestVisitor[]
   cards        AccessCard[]
   visits       Visit[]
+  preCheckIns  PreCheckIn[]
+  registrationExceptions RegistrationException[]
 
   @@unique([organizationId, odooId])
   @@index([organizationId, sourceStatus])
@@ -913,9 +1030,14 @@ model OdooRequestVisitor {
   accessRequestId String
   visitorId       String
   odooPartnerId   String    @db.VarChar(128)
+  /// Copied from the access request so each visitor carries the window used at arrival.
+  windowStart     DateTime?
+  windowEnd       DateTime?
   visitId         String?   @unique
   sourceUpdatedAt DateTime?
   contentHash     String?   @db.VarChar(64)
+  /// True when this person was added in Rack Centre, not imported from Odoo.
+  addedLocally    Boolean   @default(false)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -923,11 +1045,170 @@ model OdooRequestVisitor {
   accessRequest OdooAccessRequest  @relation(fields: [accessRequestId], references: [id], onDelete: Cascade)
   visitor       Visitor            @relation(fields: [visitorId], references: [id], onDelete: Restrict)
   visit         Visit?             @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  preCheckIns   PreCheckIn[]
+  registrationException RegistrationException?
 
   @@unique([organizationId, accessRequestId, odooPartnerId], map: "odoo_request_visitors_request_partner_key")
   @@index([organizationId, visitorId])
   @@index([accessRequestId])
   @@map("odoo_request_visitors")
+}
+
+enum RegistrationExceptionStatus {
+  ADDED
+}
+
+/// A visitor added to an approved request inside Rack Centre. The Odoo source row is not changed.
+model RegistrationException {
+  id               String                      @id @default(cuid())
+  organizationId   String
+  accessRequestId  String
+  visitorId        String
+  requestVisitorId String                      @unique
+  visitId          String?
+  createdById      String
+  reason           String                      @db.Text
+  designation      String?                     @db.VarChar(120)
+  status           RegistrationExceptionStatus @default(ADDED)
+  createdAt        DateTime                    @default(now())
+
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  accessRequest  OdooAccessRequest  @relation(fields: [accessRequestId], references: [id], onDelete: Cascade)
+  visitor        Visitor            @relation(fields: [visitorId], references: [id], onDelete: Restrict)
+  requestVisitor OdooRequestVisitor @relation(fields: [requestVisitorId], references: [id], onDelete: Cascade)
+  visit          Visit?             @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  createdBy      User               @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, accessRequestId])
+  @@index([organizationId, visitorId])
+  @@map("registration_exceptions")
+}
+
+enum HseStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  EXPIRED
+}
+
+enum HseSource {
+  PRE_CHECK_IN
+  STAFF
+  OVERRIDE
+  SYSTEM
+}
+
+/// The induction a site expects. One active course is used today.
+/// `siteId`, `passingScore`, and `contentKey` are reserved for later versions.
+model HseRequirement {
+  id             String  @id @default(cuid())
+  organizationId String
+  code           String  @db.VarChar(64)
+  title          String  @db.VarChar(200)
+  courseVersion  String  @db.VarChar(40)
+  validityDays   Int     @default(365)
+  isActive       Boolean @default(true)
+  siteId         String?
+  passingScore   Int?
+  contentKey     String? @db.VarChar(200)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  completions  HseCompletion[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, isActive])
+  @@map("hse_requirements")
+}
+
+/// One visitor's progress through one requirement. A later attempt is a new row.
+model HseCompletion {
+  id             String    @id @default(cuid())
+  organizationId String
+  requirementId  String
+  visitorId      String
+  visitId        String?
+  status         HseStatus @default(NOT_STARTED)
+  courseVersion  String    @db.VarChar(40)
+  startedAt      DateTime?
+  completedAt    DateTime?
+  completedById  String?
+  source         HseSource @default(PRE_CHECK_IN)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requirement  HseRequirement @relation(fields: [requirementId], references: [id], onDelete: Restrict)
+  visitor      Visitor        @relation(fields: [visitorId], references: [id], onDelete: Restrict)
+  visit        Visit?         @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  completedBy  User?          @relation(fields: [completedById], references: [id], onDelete: SetNull)
+  validity     HseValidity?
+
+  @@index([organizationId, status])
+  @@index([organizationId, visitorId, createdAt])
+  @@index([visitId])
+  @@map("hse_completions")
+}
+
+/// The validity window assigned when an induction is completed.
+model HseValidity {
+  id             String   @id @default(cuid())
+  organizationId String
+  completionId   String   @unique
+  validFrom      DateTime
+  validUntil     DateTime
+  assignedAt     DateTime @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  completion   HseCompletion @relation(fields: [completionId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, validUntil])
+  @@map("hse_validities")
+}
+
+enum PreCheckInStatus {
+  IN_PROGRESS
+  COMPLETED
+  REVOKED
+}
+
+/// One visitor's preparation for one approved Rack Centre request.
+/// The raw invitation token is never stored; `tokenHash` is its SHA-256.
+model PreCheckIn {
+  id                   String           @id @default(cuid())
+  organizationId       String
+  accessRequestId      String
+  requestVisitorId     String
+  visitorId            String
+  tokenHash            String           @unique @db.VarChar(64)
+  /// Set to requestVisitorId while this is the active invitation. Null once revoked.
+  activeKey            String?          @unique @db.VarChar(128)
+  expiresAt            DateTime
+  lastAccessedAt       DateTime?
+  revokedAt            DateTime?
+  status               PreCheckInStatus @default(IN_PROGRESS)
+  currentStep          Int              @default(0)
+  completionPercentage Int              @default(0)
+  draftData            Json             @default("{}")
+  lastSavedAt          DateTime         @default(now())
+  completedAt          DateTime?
+  /// Present only after completion. Never a stand-in for an unfinished visit.
+  qrToken              String?          @unique
+  qrExpiresAt          DateTime?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  accessRequest  OdooAccessRequest @relation(fields: [accessRequestId], references: [id], onDelete: Cascade)
+  requestVisitor OdooRequestVisitor @relation(fields: [requestVisitorId], references: [id], onDelete: Cascade)
+  visitor        Visitor           @relation(fields: [visitorId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, status])
+  @@index([organizationId, visitorId])
+  @@index([accessRequestId])
+  @@index([requestVisitorId])
+  @@map("pre_check_ins")
 }
 
 model AccessCard {

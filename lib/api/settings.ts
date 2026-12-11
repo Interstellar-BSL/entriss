@@ -34,6 +34,12 @@ export interface OrganizationSettingsRecord {
   requireIDUpload: boolean;
   qrRequired: boolean;
   manualOverrideAllowed: boolean;
+  earlyArrivalGraceMinutes: number;
+  lateArrivalGraceMinutes: number;
+  hseRequired: boolean;
+  identityVerificationRequired: boolean;
+  rackCentreFallbackBranchId: string | null;
+  rackCentreFallbackHostMemberId: string | null;
   emailEnabled: boolean;
   smsEnabled: boolean;
   createdAt: string;

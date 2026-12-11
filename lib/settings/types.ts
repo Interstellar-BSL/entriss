@@ -23,6 +23,12 @@ export interface VisitorConfig {
 export interface CheckInConfig {
   qrRequired: boolean;
   manualOverrideAllowed: boolean;
+  earlyArrivalGraceMinutes: number;
+  lateArrivalGraceMinutes: number;
+  hseRequired: boolean;
+  identityVerificationRequired: boolean;
+  fallbackBranchId: string | null;
+  fallbackHostMemberId: string | null;
 }
 
 export interface NotificationConfig {

@@ -15,6 +15,7 @@ import {
 } from "@/components/reception/reception-ui";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
+import { formatDisplayDateTime } from "@/lib/datetime/display";
 import { listVisits } from "@/lib/api/visits";
 import { VisitStatus } from "@prisma/client";
 import {
@@ -46,14 +47,7 @@ function getTodayRange() {
 }
 
 function formatCheckInTime(value: Date | string | null | undefined) {
-  if (!value) {
-    return "—";
-  }
-
-  return new Intl.DateTimeFormat("en", {
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
+  return formatDisplayDateTime(value) ?? "—";
 }
 
 function MetricCard({ label, value }: { label: string; value: number }) {

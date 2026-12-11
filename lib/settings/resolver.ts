@@ -75,6 +75,12 @@ function mapOrganizationSettings(
     requireIDUpload: boolean;
     qrRequired: boolean;
     manualOverrideAllowed: boolean;
+    earlyArrivalGraceMinutes?: number;
+    lateArrivalGraceMinutes?: number;
+    hseRequired?: boolean;
+    identityVerificationRequired?: boolean;
+    rackCentreFallbackBranchId?: string | null;
+    rackCentreFallbackHostMemberId?: string | null;
     emailEnabled: boolean;
     smsEnabled: boolean;
   } | null,
@@ -107,6 +113,22 @@ function mapOrganizationSettings(
       manualOverrideAllowed:
         settings?.manualOverrideAllowed ??
         DEFAULT_ORGANIZATION_SETTINGS.manualOverrideAllowed,
+      earlyArrivalGraceMinutes:
+        settings?.earlyArrivalGraceMinutes ??
+        DEFAULT_ORGANIZATION_SETTINGS.earlyArrivalGraceMinutes,
+      lateArrivalGraceMinutes:
+        settings?.lateArrivalGraceMinutes ??
+        DEFAULT_ORGANIZATION_SETTINGS.lateArrivalGraceMinutes,
+      hseRequired: settings?.hseRequired ?? DEFAULT_ORGANIZATION_SETTINGS.hseRequired,
+      identityVerificationRequired:
+        settings?.identityVerificationRequired ??
+        DEFAULT_ORGANIZATION_SETTINGS.identityVerificationRequired,
+      fallbackBranchId:
+        settings?.rackCentreFallbackBranchId ??
+        DEFAULT_ORGANIZATION_SETTINGS.rackCentreFallbackBranchId,
+      fallbackHostMemberId:
+        settings?.rackCentreFallbackHostMemberId ??
+        DEFAULT_ORGANIZATION_SETTINGS.rackCentreFallbackHostMemberId,
     },
     notifications: {
       emailEnabled:
@@ -237,6 +259,9 @@ export async function isFeatureEnabledForOrg(
   organizationId: string,
   key: FeatureFlagKey,
 ): Promise<boolean> {
+  if (key === FEATURE_FLAGS.RACK_CENTRE_POC) {
+    return false;
+  }
   const flag = await prisma.featureFlag.findUnique({
     where: {
       organizationId_key: {

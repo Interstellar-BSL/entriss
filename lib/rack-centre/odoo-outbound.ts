@@ -1,0 +1,137 @@
+export const OUTBOUND_MAX_ATTEMPTS = 3;
+
+/** Delays after attempt 1 and attempt 2. The third failure is final. */
+export const OUTBOUND_RETRY_DELAYS_MS = [30_000, 120_000] as const;
+
+export const LIVE_OUTBOUND_MESSAGE =
+  "The Rack Centre Odoo API accepts GET /api/access_request/approved only. This update was not sent.";
+
+export type OutboundMode = "SIMULATED" | "LIVE";
+export type OutboundEventType = "VISITOR_ADDED" | "CHECK_IN" | "CHECK_OUT";
+export type OutboundStatus = "PENDING" | "SUCCEEDED" | "FAILED";
+
+export interface OutboundDeliveryResult {
+  accepted: boolean;
+  retryable: boolean;
+  statusCode: number;
+  body: Record<string, unknown>;
+}
+
+export interface OutboundAttemptState {
+  status: OutboundStatus;
+  attemptCount: number;
+  retryable: boolean;
+  nextAttemptAt: Date | null;
+}
+
+export function visitorAddedKey(requestVisitorId: string) {
+  return `visitor-added:${requestVisitorId}`;
+}
+
+export function checkInKey(visitId: string) {
+  return `check-in:${visitId}`;
+}
+
+export function checkOutKey(visitId: string) {
+  return `check-out:${visitId}`;
+}
+
+export function parseOutboundMode(value: unknown): OutboundMode | null {
+  if (value === "SIMULATED" || value === "LIVE") {
+    return value;
+  }
+  return null;
+}
+
+/**
+ * Whether an existing row should be delivered again.
+ * A succeeded event, a permanent failure, an exhausted attempt count,
+ * or a retry that is not due yet is left untouched.
+ */
+export function decideOutboundDelivery(
+  existing: OutboundAttemptState | null,
+  now: Date,
+): "create" | "deliver" | "skip" {
+  if (!existing) {
+    return "create";
+  }
+  if (existing.status === "SUCCEEDED") {
+    return "skip";
+  }
+  if (!existing.retryable || existing.attemptCount >= OUTBOUND_MAX_ATTEMPTS) {
+    return "skip";
+  }
+  if (existing.nextAttemptAt && existing.nextAttemptAt.getTime() > now.getTime()) {
+    return "skip";
+  }
+  return "deliver";
+}
+
+export function applyDeliveryResult(input: {
+  accepted: boolean;
+  retryable: boolean;
+  attemptCount: number;
+  now: Date;
+}): {
+  status: OutboundStatus;
+  retryable: boolean;
+  nextAttemptAt: Date | null;
+  succeededAt: Date | null;
+} {
+  if (input.accepted) {
+    return {
+      status: "SUCCEEDED",
+      retryable: false,
+      nextAttemptAt: null,
+      succeededAt: input.now,
+    };
+  }
+
+  const canRetry = input.retryable && input.attemptCount < OUTBOUND_MAX_ATTEMPTS;
+  if (!canRetry) {
+    return {
+      status: "FAILED",
+      retryable: false,
+      nextAttemptAt: null,
+      succeededAt: null,
+    };
+  }
+
+  const delay = OUTBOUND_RETRY_DELAYS_MS[input.attemptCount - 1] ?? OUTBOUND_RETRY_DELAYS_MS[0];
+  return {
+    status: "PENDING",
+    retryable: true,
+    nextAttemptAt: new Date(input.now.getTime() + delay),
+    succeededAt: null,
+  };
+}
+
+export function outboundEventLabel(eventType: OutboundEventType) {
+  switch (eventType) {
+    case "VISITOR_ADDED":
+      return "Visitor added";
+    case "CHECK_IN":
+      return "Check-in";
+    case "CHECK_OUT":
+      return "Check-out";
+    default: {
+      const unreachable: never = eventType;
+      return unreachable;
+    }
+  }
+}
+
+export function outboundStatusLabel(status: OutboundStatus) {
+  switch (status) {
+    case "SUCCEEDED":
+      return "Success";
+    case "FAILED":
+      return "Failed";
+    case "PENDING":
+      return "Pending";
+    default: {
+      const unreachable: never = status;
+      return unreachable;
+    }
+  }
+}

@@ -11,6 +11,7 @@ import { VisitDetailsOverviewTab } from "@/components/visits/visit-details-overv
 import { VisitTimeline } from "@/components/visits/visit-timeline";
 import { StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { Drawer } from "@/components/ui/drawer";
 import { ErrorState } from "@/components/shared/error-state";
 import { LoadingState } from "@/components/shared/loading-state";
@@ -73,6 +74,7 @@ export function VisitDetailsDrawer({
   onGenerateQr: (visit: VisitWithRelations) => void;
   onPrintBadge: (visit: VisitWithRelations, badge?: ThermalBadgeData | null) => void;
 }) {
+  const rackCentre = useRackCentreVisual();
   const [visit, setVisit] = useState<VisitDetail | null>(null);
   const [tab, setTab] = useState<DrawerTab>("overview");
   const [loading, setLoading] = useState(false);
@@ -300,9 +302,14 @@ export function VisitDetailsDrawer({
     <Drawer
       open={open}
       onClose={onClose}
-      className="w-full max-w-full sm:w-[70vw] sm:max-w-[1000px] sm:min-w-[480px]"
+      className={
+        rackCentre
+          ? "rc-detail w-full max-w-none"
+          : "w-full max-w-full sm:w-[70vw] sm:max-w-[1000px] sm:min-w-[480px]"
+      }
+      overlayClassName={rackCentre ? "rc-workspace-drawer" : undefined}
       header={visit ? <VisitDetailsHeader visit={visit} /> : undefined}
-      title="Visit details"
+      title={rackCentre ? undefined : "Visit details"}
     >
       {loading ? <LoadingState variant="panel" /> : null}
 
@@ -316,17 +323,21 @@ export function VisitDetailsDrawer({
       {!loading && !error && visit ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
-            <div className="flex flex-wrap gap-1">
+            <div className={rackCentre ? "rc-underline-tabs" : "flex flex-wrap gap-1"}>
               {visibleTabs.map((entry) => (
                 <button
                   key={entry.id}
                   type="button"
                   onClick={() => setTab(entry.id)}
                   className={cn(
-                    "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                    tab === entry.id
-                      ? "bg-[var(--brand-primary)] text-[var(--on-brand)]"
-                      : "text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]",
+                    rackCentre
+                      ? undefined
+                      : "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                    !rackCentre &&
+                      (tab === entry.id
+                        ? "bg-[var(--brand-primary)] text-[var(--on-brand)]"
+                        : "text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"),
+                    rackCentre && tab === entry.id && "is-active",
                   )}
                 >
                   {entry.label}

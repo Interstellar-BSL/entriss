@@ -13,6 +13,7 @@ import { readAnalyticsSnapshot } from "@/lib/analytics/snapshots/snapshot-reader
 import { isSnapshotEligible } from "@/lib/analytics/snapshots/snapshot-mappers";
 import { triggerSnapshotRebuild } from "@/lib/analytics/snapshots/snapshot-rebuild";
 import { writeAnalyticsSnapshot } from "@/lib/analytics/snapshots/snapshot-writer.service";
+import { isRackCentreDataIsolated } from "@/lib/rack-centre/data-scope";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { requirePermission } from "@/lib/tenant/tenant-context";
 import type { TenantContext } from "@/lib/tenant/tenant-context";
@@ -97,22 +98,27 @@ export async function queryAnalytics<
   );
 
   const normalized = normalizeAnalyticsFilters(input.filters);
-  const cacheKey = resolveCacheKey(input.type, input.ctx.organizationId, normalized);
+  const isolated = await isRackCentreDataIsolated(input.ctx.organizationId);
+  const cacheKey =
+    resolveCacheKey(input.type, input.ctx.organizationId, normalized) +
+    (isolated ? ":rack-centre" : "");
   const cached = getAnalyticsCache(cacheKey);
 
   if (cached !== null) {
     return cached as never;
   }
 
-  const snapshot = await readAnalyticsSnapshot(
-    input.ctx.organizationId,
-    input.type,
-    normalized,
-  );
+  if (!isolated) {
+    const snapshot = await readAnalyticsSnapshot(
+      input.ctx.organizationId,
+      input.type,
+      normalized,
+    );
 
-  if (snapshot !== null) {
-    setAnalyticsCache(cacheKey, snapshot, ANALYTICS_CACHE_TTL_MS);
-    return snapshot as never;
+    if (snapshot !== null) {
+      setAnalyticsCache(cacheKey, snapshot, ANALYTICS_CACHE_TTL_MS);
+      return snapshot as never;
+    }
   }
 
   let result:
@@ -137,6 +143,8 @@ export async function queryAnalytics<
   }
 
   setAnalyticsCache(cacheKey, result, ANALYTICS_CACHE_TTL_MS);
-  scheduleSnapshotBackfill(input.ctx.organizationId, input.type, normalized);
+  if (!isolated) {
+    scheduleSnapshotBackfill(input.ctx.organizationId, input.type, normalized);
+  }
   return result as never;
 }

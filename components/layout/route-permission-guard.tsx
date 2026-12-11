@@ -17,8 +17,8 @@ export function RoutePermissionGuard({ children }: { children: React.ReactNode }
     }
 
     const permissions = session?.user?.permissions ?? [];
-    if (!canAccessPath(pathname, permissions)) {
-      router.replace("/dashboard");
+    if (!canAccessPath(pathname, permissions) && pathname !== "/" && canAccessPath("/", permissions)) {
+      router.replace("/");
     }
   }, [pathname, permissionsKey(session?.user?.permissions), router, status, session?.user?.permissions]);
 

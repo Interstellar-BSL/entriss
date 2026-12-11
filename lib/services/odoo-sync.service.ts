@@ -1,5 +1,11 @@
 import { prisma } from "@/lib/db/client";
 import type { OdooImportIssue } from "@/lib/integrations/odoo/odoo-dto";
+import {
+  getOdooClient,
+  type OdooClient,
+} from "@/lib/integrations/odoo/odoo-client";
+import { OdooApiError } from "@/lib/integrations/odoo/odoo-errors";
+import { mapOdooAccessRequest } from "@/lib/integrations/odoo/odoo-mapper";
 import type { OdooImportResult } from "@/lib/integrations/odoo/odoo-persist";
 import {
   odooImportNeedsAttention,
@@ -9,9 +15,14 @@ import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { requirePermission } from "@/lib/tenant/tenant-context";
 import type { TenantContext } from "@/lib/tenant/tenant-context";
 
+import { abandonStaleSyncRuns, recordSyncProgress } from "@/lib/integrations/odoo/sync-lifecycle";
+import { backfillRackCentreVisits } from "@/lib/rack-centre/visit-projection.service";
 import { assertRackCentreEnabled } from "./access-request.service";
 import { ServiceError } from "./errors";
-import { importOdooPayload } from "./odoo-import.service";
+import {
+  importOdooAccessRequest,
+  importOdooPayload,
+} from "./odoo-import.service";
 
 export type OdooSyncRunSummary = {
   id: string;
@@ -37,24 +48,161 @@ const ATTENTION = new Set<OdooImportIssue["code"]>([
   "duplicate_reference",
 ]);
 
+export type OdooManualSyncResult = {
+  processedCount: number;
+  successCount: number;
+  failureCount: number;
+  warnings: string[];
+  status: string;
+  syncRunId: string;
+};
+
+function issueMessages(results: readonly OdooImportResult[]): string[] {
+  const warnings: string[] = [];
+  const seen = new Set<string>();
+  for (const result of results) {
+    const label = result.reference ?? result.odooId ?? "request";
+    for (const issue of result.issues) {
+      if (
+        issue.severity !== "warning" &&
+        issue.severity !== "error" &&
+        !ATTENTION.has(issue.code)
+      ) {
+        continue;
+      }
+      const message = `${label}: ${issue.message}`;
+      if (seen.has(message)) {
+        continue;
+      }
+      seen.add(message);
+      warnings.push(message);
+    }
+  }
+  return warnings;
+}
+
+export function summarizeOdooSyncResults(
+  run: OdooImportRunResult,
+): OdooManualSyncResult {
+  const failureCount = run.results.filter((result) => result.outcome === "rejected").length;
+  return {
+    processedCount: run.requestsSeen,
+    successCount: run.results.length - failureCount,
+    failureCount,
+    warnings: issueMessages(run.results),
+    status: run.status,
+    syncRunId: run.id,
+  };
+}
+
+function odooFailure(error: unknown): ServiceError {
+  if (error instanceof OdooApiError) {
+    return new ServiceError(
+      error.code === "NOT_CONFIGURED" ? "ODOO_NOT_CONFIGURED" : "ODOO_SYNC_FAILED",
+      error.message,
+    );
+  }
+  if (error instanceof ServiceError) {
+    return error;
+  }
+  const message = error instanceof Error ? error.message : "Odoo synchronization failed";
+  return new ServiceError("ODOO_SYNC_FAILED", message);
+}
+
+async function recordFailedFetch(ctx: TenantContext, message: string) {
+  await prisma.odooSyncRun.create({
+    data: {
+      organizationId: ctx.organizationId,
+      trigger: "MANUAL",
+      status: "FAILED",
+      finishedAt: new Date(),
+      errorSummary: message.slice(0, 4000),
+    },
+  });
+}
+
 /**
- * Polls Odoo for approved access requests.
- * Fetching on a schedule is intentionally not implemented. Persist an already
- * fetched page with `recordOdooImportRun`.
+ * Pulls approved access requests from Odoo once and persists them.
+ * This does not schedule, poll, or repeat the pull.
  */
 export async function syncOdooAccessRequests(
   ctx: TenantContext,
-): Promise<never> {
+  options?: { client?: OdooClient },
+): Promise<OdooManualSyncResult> {
   requirePermission(ctx, PERMISSIONS.INTEGRATION_SYNC);
   await assertRackCentreEnabled(ctx);
+  await abandonStaleSyncRuns(ctx.organizationId);
 
-  throw new ServiceError(
-    "NOT_IMPLEMENTED",
-    "Odoo synchronization is not implemented yet",
-  );
+  let client: OdooClient;
+  try {
+    client = options?.client ?? getOdooClient();
+  } catch (error) {
+    const failure = odooFailure(error);
+    await recordFailedFetch(ctx, failure.message);
+    throw failure;
+  }
+
+  let collected: Awaited<ReturnType<OdooClient["collectApprovedAccessRequests"]>>;
+  try {
+    collected = await client.collectApprovedAccessRequests();
+  } catch (error) {
+    const failure = odooFailure(error);
+    await recordFailedFetch(ctx, failure.message);
+    throw failure;
+  }
+
+  const run = await withManualSyncRun(ctx, async (syncRunId) => {
+    const results: OdooImportResult[] = [];
+    let processed = 0;
+    const noteProgress = async () => {
+      processed += 1;
+      if (processed === 1 || processed % 10 === 0) {
+        await recordSyncProgress(syncRunId, processed);
+      }
+    };
+    for (const issues of collected.rejected) {
+      results.push(
+        rejectedImport(
+          issues[0]?.message ?? "Odoo rejected this access request",
+          issues,
+        ),
+      );
+      await noteProgress();
+    }
+    for (const dto of collected.requests) {
+      const issues: OdooImportIssue[] = [];
+      const draft = mapOdooAccessRequest(dto, issues);
+      try {
+        const saved = await importOdooAccessRequest(ctx, draft, { syncRunId });
+        results.push({ ...saved, issues: [...draft.issues, ...saved.issues] });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Import failed";
+        results.push(rejectedImport(message));
+      }
+      await noteProgress();
+    }
+    return results;
+  });
+
+  const summary = summarizeOdooSyncResults(run);
+  try {
+    const projection = await backfillRackCentreVisits(ctx.organizationId);
+    if (projection.blocked > 0) {
+      summary.warnings.push(
+        `${projection.blocked} imported visitors could not be projected onto a visit.`,
+      );
+    }
+  } catch (error) {
+    console.error("[visit-projection] sync backfill failed", error);
+    summary.warnings.push("Imported visitors were saved, but visit projection did not finish.");
+  }
+  return summary;
 }
 
-function rejectedImport(message: string): OdooImportResult {
+function rejectedImport(
+  message: string,
+  issues?: OdooImportIssue[],
+): OdooImportResult {
   return {
     outcome: "rejected",
     accessRequestId: null,
@@ -67,33 +215,30 @@ function rejectedImport(message: string): OdooImportResult {
     cardsCreated: 0,
     cardsUpdated: 0,
     cardsUnchanged: 0,
-    issues: [
-      {
-        severity: "error",
-        code: "unexpected",
-        path: "request",
-        message,
-      },
-    ],
+    issues:
+      issues && issues.length > 0
+        ? issues
+        : [
+            {
+              severity: "error",
+              code: "unexpected",
+              path: "request",
+              message,
+            },
+          ],
   };
 }
 
-/**
- * Writes an already fetched set of approved requests and records one manual sync run.
- * Does not call Odoo and does not schedule another run.
- */
-export async function recordOdooImportRun(
+async function withManualSyncRun(
   ctx: TenantContext,
-  payloads: readonly unknown[],
+  loadResults: (syncRunId: string) => Promise<OdooImportResult[]>,
 ): Promise<OdooImportRunResult> {
-  requirePermission(ctx, PERMISSIONS.INTEGRATION_SYNC);
-  await assertRackCentreEnabled(ctx);
-
   const run = await prisma.odooSyncRun.create({
     data: {
       organizationId: ctx.organizationId,
       trigger: "MANUAL",
       status: "RUNNING",
+      lastProgressAt: new Date(),
     },
   });
 
@@ -111,19 +256,12 @@ export async function recordOdooImportRun(
     rejected: 0,
     needsAttention: 0,
   };
-  const notes: string[] = [];
 
   try {
-    for (const payload of payloads) {
-      totals.seen += 1;
-      let result: OdooImportResult;
-      try {
-        result = await importOdooPayload(ctx, payload, { syncRunId: run.id });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "Import failed";
-        result = rejectedImport(message);
-      }
+    const loaded = await loadResults(run.id);
+    for (const result of loaded) {
       results.push(result);
+      totals.seen += 1;
       if (result.outcome === "rejected") {
         totals.rejected += 1;
       } else if (result.outcome === "created") {
@@ -141,14 +279,12 @@ export async function recordOdooImportRun(
       if (odooImportNeedsAttention(result)) {
         totals.needsAttention += 1;
       }
-      const label = result.reference ?? result.odooId ?? "request";
-      for (const issue of result.issues) {
-        if (issue.severity === "error" || ATTENTION.has(issue.code)) {
-          notes.push(`${label}: ${issue.message}`);
-        }
+      if (totals.seen === 1 || totals.seen % 10 === 0) {
+        await recordSyncProgress(run.id, totals.seen);
       }
     }
   } finally {
+    const notes = issueMessages(results);
     const status = resolveOdooSyncRunStatus(totals);
     await prisma.odooSyncRun.update({
       where: { id: run.id },
@@ -156,6 +292,7 @@ export async function recordOdooImportRun(
         status,
         finishedAt: new Date(),
         requestsSeen: totals.seen,
+        lastProgressAt: new Date(),
         requestsCreated: totals.created,
         requestsUpdated: totals.updated,
         requestsUnchanged: totals.unchanged,
@@ -188,11 +325,37 @@ export async function recordOdooImportRun(
   };
 }
 
+/**
+ * Writes an already fetched set of approved requests and records one manual sync run.
+ * Does not call Odoo and does not schedule another run.
+ */
+export async function recordOdooImportRun(
+  ctx: TenantContext,
+  payloads: readonly unknown[],
+): Promise<OdooImportRunResult> {
+  requirePermission(ctx, PERMISSIONS.INTEGRATION_SYNC);
+  await assertRackCentreEnabled(ctx);
+
+  return withManualSyncRun(ctx, async (syncRunId) => {
+    const results: OdooImportResult[] = [];
+    for (const payload of payloads) {
+      try {
+        results.push(await importOdooPayload(ctx, payload, { syncRunId }));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Import failed";
+        results.push(rejectedImport(message));
+      }
+    }
+    return results;
+  });
+}
+
 export async function listOdooSyncRuns(
   ctx: TenantContext,
 ): Promise<{ items: OdooSyncRunSummary[] }> {
   requirePermission(ctx, PERMISSIONS.INTEGRATION_READ);
   await assertRackCentreEnabled(ctx);
+  await abandonStaleSyncRuns(ctx.organizationId);
 
   const rows = await prisma.odooSyncRun.findMany({
     where: { organizationId: ctx.organizationId },

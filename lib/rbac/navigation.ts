@@ -20,7 +20,7 @@ export const APP_NAV_ITEMS: NavItemDefinition[] = [
   {
     href: "/reception",
     label: "Reception",
-    permissions: [PERMISSIONS.VISIT_CHECK_IN, PERMISSIONS.VISITOR_READ],
+    permissions: [PERMISSIONS.VISIT_CHECK_IN],
   },
   { href: "/analytics", label: "Analytics", permissions: [PERMISSIONS.VISITOR_READ] },
   { href: "/dashboard/settings", label: "Settings", permissions: [PERMISSIONS.VISITOR_READ] },
@@ -48,7 +48,8 @@ export const ROUTE_PERMISSION_RULES: Array<{
   prefix: string;
   permissions: Permission[];
 }> = [
-  { prefix: "/reception", permissions: [PERMISSIONS.VISIT_CHECK_IN, PERMISSIONS.VISITOR_READ] },
+  { prefix: "/kiosk", permissions: [PERMISSIONS.VISIT_CHECK_IN] },
+  { prefix: "/reception", permissions: [PERMISSIONS.VISIT_CHECK_IN] },
   { prefix: "/analytics", permissions: [PERMISSIONS.VISITOR_READ] },
   {
     prefix: "/approvals",
@@ -63,6 +64,7 @@ export const ROUTE_PERMISSION_RULES: Array<{
   { prefix: "/access-requests", permissions: [PERMISSIONS.ACCESS_REQUEST_READ] },
   { prefix: "/hosts", permissions: [PERMISSIONS.USER_MANAGE] },
   { prefix: "/visitors", permissions: [PERMISSIONS.VISITOR_READ] },
+  { prefix: "/hse", permissions: [PERMISSIONS.VISITOR_READ] },
   { prefix: "/settings/branches", permissions: [PERMISSIONS.BRANCH_MANAGE] },
   { prefix: "/settings/users", permissions: [PERMISSIONS.USER_MANAGE] },
   { prefix: "/settings/invites", permissions: [PERMISSIONS.INVITE_LIST] },

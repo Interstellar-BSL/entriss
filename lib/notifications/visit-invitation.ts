@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { ServiceError } from "@/lib/services/errors";
 import { ensureVisitQR } from "@/lib/services/qr.service";
 import type { TenantContext } from "@/lib/tenant/tenant-context";
 
@@ -59,7 +60,13 @@ export async function sendVisitInvitation(
     return;
   }
 
-  await ensureVisitQR(ctx, visitId);
+  try {
+    await ensureVisitQR(ctx, visitId);
+  } catch (error) {
+    if (!(error instanceof ServiceError) || error.code !== "PRECHECK_INCOMPLETE") {
+      throw error;
+    }
+  }
 
   emitNotification(ctx, {
     kind: "VISIT_APPROVED",

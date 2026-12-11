@@ -1,5 +1,12 @@
 import { VisitStatus } from "@prisma/client";
 import { prisma } from "@/lib/db/client";
+import {
+  isRackCentreDataIsolated,
+  rackCentreVisitWhere,
+  rackCentreVisitorWhere,
+} from "@/lib/rack-centre/data-scope";
+import { identityByVisitorId } from "@/lib/rack-centre/identity.service";
+import { resolveProjectedVisitActivity } from "@/lib/rack-centre/visit-activity";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { requirePermission } from "@/lib/tenant/tenant-context";
 import type { TenantContext } from "@/lib/tenant/tenant-context";
@@ -91,6 +98,7 @@ export interface RecentVisitorEntry {
   activeVisitId: string | null;
   latestVisitId: string;
   latestVisitStatus: VisitStatus;
+  identityStatus?: "Not started" | "Pending" | "Verified" | "Failed" | "Manual review";
 }
 
 export async function getRecentVisitors(
@@ -98,13 +106,17 @@ export async function getRecentVisitors(
 ): Promise<RecentVisitorEntry[]> {
   requirePermission(ctx, PERMISSIONS.VISITOR_READ);
 
+  const isolated = await isRackCentreDataIsolated(ctx.organizationId);
+  const visitScope = rackCentreVisitWhere(isolated);
+
   const visitStats = await prisma.visit.groupBy({
     by: ["visitorId"],
-    where: { organizationId: ctx.organizationId },
+    where: { organizationId: ctx.organizationId, ...visitScope },
     _count: { _all: true },
     _max: {
       updatedAt: true,
       createdAt: true,
+      scheduledAt: true,
       checkedInAt: true,
       checkedOutAt: true,
     },
@@ -114,12 +126,19 @@ export async function getRecentVisitors(
     .map((row) => ({
       visitorId: row.visitorId,
       visitCount: row._count._all,
-      lastVisitAt: resolveActivityAt(
-        row._max.updatedAt ?? row._max.createdAt!,
-        row._max.checkedInAt,
-        row._max.checkedOutAt,
-        row._max.createdAt!,
-      ),
+      lastVisitAt: isolated
+        ? resolveProjectedVisitActivity({
+            checkedInAt: row._max.checkedInAt,
+            checkedOutAt: row._max.checkedOutAt,
+            scheduledAt: row._max.scheduledAt,
+            createdAt: row._max.createdAt,
+          }) ?? row._max.createdAt!
+        : resolveActivityAt(
+            row._max.updatedAt ?? row._max.createdAt!,
+            row._max.checkedInAt,
+            row._max.checkedOutAt,
+            row._max.createdAt!,
+          ),
     }))
     .sort((left, right) => right.lastVisitAt.getTime() - left.lastVisitAt.getTime())
     .slice(0, RECENT_LIMIT);
@@ -137,6 +156,7 @@ export async function getRecentVisitors(
         id: { in: visitorIds },
         isActive: true,
         deletedAt: null,
+        ...rackCentreVisitorWhere(isolated),
       },
       select: {
         id: true,
@@ -152,6 +172,7 @@ export async function getRecentVisitors(
       where: {
         organizationId: ctx.organizationId,
         visitorId: { in: visitorIds },
+        ...visitScope,
       },
       include: visitInclude,
       orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
@@ -161,6 +182,7 @@ export async function getRecentVisitors(
         organizationId: ctx.organizationId,
         visitorId: { in: visitorIds },
         status: VisitStatus.CHECKED_IN,
+        ...visitScope,
       },
       select: { id: true, visitorId: true },
     }),
@@ -173,12 +195,22 @@ export async function getRecentVisitors(
   );
 
   for (const visit of latestVisits) {
-    if (!latestVisitMap.has(visit.visitorId)) {
+    const current = latestVisitMap.get(visit.visitorId);
+    if (!current) {
+      latestVisitMap.set(visit.visitorId, visit);
+      continue;
+    }
+    if (!isolated) {
+      continue;
+    }
+    const currentAt = resolveProjectedVisitActivity(current) ?? current.createdAt;
+    const nextAt = resolveProjectedVisitActivity(visit) ?? visit.createdAt;
+    if (nextAt.getTime() > currentAt.getTime()) {
       latestVisitMap.set(visit.visitorId, visit);
     }
   }
 
-  return ranked.flatMap((row) => {
+  const entries = ranked.flatMap((row) => {
     const visitor = visitorMap.get(row.visitorId);
     const latestVisit = latestVisitMap.get(row.visitorId);
     if (!visitor || !latestVisit) {
@@ -195,7 +227,9 @@ export async function getRecentVisitors(
         company: visitor.company,
         photoUrl: visitor.photoUrl,
       },
-      lastVisitAt: row.lastVisitAt,
+      lastVisitAt: isolated
+        ? resolveProjectedVisitActivity(latestVisit) ?? latestVisit.createdAt
+        : row.lastVisitAt,
       lastHost: {
         id: latestVisit.host.id,
         name: hostDisplayName(latestVisit.host),
@@ -216,4 +250,16 @@ export async function getRecentVisitors(
 
     return [entry];
   });
+
+  if (!isolated) {
+    return entries;
+  }
+  const identities = await identityByVisitorId(
+    ctx.organizationId,
+    entries.map((entry) => entry.visitor.id),
+  );
+  return entries.map((entry) => ({
+    ...entry,
+    identityStatus: identities.get(entry.visitor.id)?.status ?? "Not started",
+  }));
 }

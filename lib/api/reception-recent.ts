@@ -25,6 +25,7 @@ export interface RecentVisitorEntry {
   activeVisitId: string | null;
   latestVisitId: string;
   latestVisitStatus: string;
+  identityStatus?: "Not started" | "Pending" | "Verified" | "Failed" | "Manual review";
 }
 
 export async function getRecentVisitors() {

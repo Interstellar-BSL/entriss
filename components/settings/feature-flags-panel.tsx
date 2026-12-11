@@ -9,19 +9,20 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError } from "@/lib/api/client";
 import { getFeatureFlag, setFeatureFlag } from "@/lib/api/settings";
 import {
-  DEFAULT_FEATURE_FLAG_DEFINITIONS,
-  type FeatureFlagKey,
+  CUSTOMER_FEATURE_FLAG_DEFINITIONS,
 } from "@/lib/settings/feature-flags";
 
+type CustomerFlagKey = (typeof CUSTOMER_FEATURE_FLAG_DEFINITIONS)[number]["key"];
+
 interface FlagState {
-  key: FeatureFlagKey;
+  key: CustomerFlagKey;
   label: string;
   description: string;
   value: boolean;
   saving: boolean;
 }
 
-function toLabel(key: FeatureFlagKey) {
+function toLabel(key: CustomerFlagKey) {
   return key
     .replace(/^ENABLE_/, "")
     .split("_")
@@ -40,7 +41,7 @@ export function FeatureFlagsPanel() {
 
     try {
       const results = await Promise.all(
-        DEFAULT_FEATURE_FLAG_DEFINITIONS.map(async (definition) => {
+        CUSTOMER_FEATURE_FLAG_DEFINITIONS.map(async (definition) => {
           const response = await getFeatureFlag(definition.key);
           return {
             key: definition.key,
@@ -65,7 +66,7 @@ export function FeatureFlagsPanel() {
     void load();
   }, [load]);
 
-  async function handleToggle(key: FeatureFlagKey, nextValue: boolean) {
+  async function handleToggle(key: CustomerFlagKey, nextValue: boolean) {
     setFlags((current) =>
       current.map((flag) =>
         flag.key === key ? { ...flag, value: nextValue, saving: true } : flag,

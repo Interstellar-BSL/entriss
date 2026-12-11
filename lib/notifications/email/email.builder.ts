@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { ServiceError } from "@/lib/services/errors";
 import type { TenantContext } from "@/lib/tenant/tenant-context";
 import { generateVisitQRCodeEmailPayload } from "@/lib/visits/qr/qr-email-generator";
 
@@ -166,8 +167,14 @@ async function buildVisitorPayload(
 
   let qrCode: string | undefined;
   if (type === "VISITOR_APPROVED" || type === "VISITOR_CHECKED_IN") {
-    const qr = await generateVisitQRCodeEmailPayload(ctx, visit.id);
-    qrCode = qr.qrImage;
+    try {
+      const qr = await generateVisitQRCodeEmailPayload(ctx, visit.id);
+      qrCode = qr.qrImage;
+    } catch (error) {
+      if (!(error instanceof ServiceError) || error.code !== "PRECHECK_INCOMPLETE") {
+        throw error;
+      }
+    }
   }
 
   const payload: TransactionalEmailPayload = {

@@ -21,6 +21,12 @@ export type SerializedOrganizationSettingsRecord = {
   requireIDUpload: boolean;
   qrRequired: boolean;
   manualOverrideAllowed: boolean;
+  earlyArrivalGraceMinutes: number;
+  lateArrivalGraceMinutes: number;
+  hseRequired: boolean;
+  identityVerificationRequired: boolean;
+  rackCentreFallbackBranchId: string | null;
+  rackCentreFallbackHostMemberId: string | null;
   emailEnabled: boolean;
   smsEnabled: boolean;
   createdAt: Date;
@@ -107,6 +113,12 @@ export function buildDefaultOrganizationSettingsPayload(
     requireIDUpload: defaults.requireIDUpload,
     qrRequired: defaults.qrRequired,
     manualOverrideAllowed: defaults.manualOverrideAllowed,
+    earlyArrivalGraceMinutes: defaults.earlyArrivalGraceMinutes,
+    lateArrivalGraceMinutes: defaults.lateArrivalGraceMinutes,
+    hseRequired: defaults.hseRequired,
+    identityVerificationRequired: defaults.identityVerificationRequired,
+    rackCentreFallbackBranchId: defaults.rackCentreFallbackBranchId,
+    rackCentreFallbackHostMemberId: defaults.rackCentreFallbackHostMemberId,
     emailEnabled: defaults.emailEnabled,
     smsEnabled: defaults.smsEnabled,
     createdAt: now,
@@ -131,6 +143,12 @@ export function buildDefaultOrganizationSettingsPayload(
     checkIn: {
       qrRequired: defaults.qrRequired,
       manualOverrideAllowed: defaults.manualOverrideAllowed,
+      earlyArrivalGraceMinutes: defaults.earlyArrivalGraceMinutes,
+      lateArrivalGraceMinutes: defaults.lateArrivalGraceMinutes,
+      hseRequired: defaults.hseRequired,
+      identityVerificationRequired: defaults.identityVerificationRequired,
+      fallbackBranchId: defaults.rackCentreFallbackBranchId,
+      fallbackHostMemberId: defaults.rackCentreFallbackHostMemberId,
     },
     notifications: {
       emailEnabled: defaults.emailEnabled,

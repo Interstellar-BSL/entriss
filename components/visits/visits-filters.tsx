@@ -33,12 +33,80 @@ export function VisitsFilters({
   branches,
   branchesLoading,
   onChange,
+  appearance = "default",
 }: {
   filters: VisitsFilterState;
   branches: BranchOption[];
   branchesLoading?: boolean;
   onChange: (patch: Partial<VisitsFilterState>) => void;
+  appearance?: "default" | "rack-centre";
 }) {
+  if (appearance === "rack-centre") {
+    return (
+      <div className="toolbar">
+        <label className="search-box">
+          <input
+            type="search"
+            placeholder="Search visitor, company, or host"
+            aria-label="Search visitor, company, or host"
+            value={filters.search}
+            onChange={(event) => onChange({ search: event.target.value })}
+          />
+        </label>
+        <div className="filter-group">
+          <label className="field">
+            Status
+            <select
+              aria-label="Filter by status"
+              value={filters.status}
+              onChange={(event) => onChange({ status: event.target.value })}
+            >
+              {STATUS_OPTIONS.map((option) => (
+                <option key={option.value || "all"} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            Branch
+            <select
+              aria-label="Filter by branch"
+              value={filters.branchId}
+              onChange={(event) => onChange({ branchId: event.target.value })}
+              disabled={branchesLoading}
+            >
+              <option value="">All branches</option>
+              {branches.map((branch) => (
+                <option key={branch.id} value={branch.id}>
+                  {branch.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            From
+            <input
+              type="date"
+              aria-label="From date"
+              value={filters.dateFrom}
+              onChange={(event) => onChange({ dateFrom: event.target.value })}
+            />
+          </label>
+          <label className="field">
+            To
+            <input
+              type="date"
+              aria-label="To date"
+              value={filters.dateTo}
+              onChange={(event) => onChange({ dateTo: event.target.value })}
+            />
+          </label>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3 border-b border-[var(--border)] px-4 py-3">
       <Input

@@ -1,17 +1,32 @@
 import { prisma } from "@/lib/db/client";
+import { buildPaginatedResult, type PaginatedResult } from "@/lib/api/pagination";
+import {
+  matchVisitorCheckIns,
+  readStoredAccessRequestSnapshot,
+} from "@/lib/rack-centre/access-request-snapshot";
+import { isRackCentrePocEnabled } from "@/lib/rack-centre/flag";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
-import { FEATURE_FLAGS } from "@/lib/settings/feature-flags";
-import { isFeatureEnabledForOrg } from "@/lib/settings/resolver";
 import { requirePermission } from "@/lib/tenant/tenant-context";
 import type { TenantContext } from "@/lib/tenant/tenant-context";
+import type { listAccessRequestsQuerySchema } from "@/lib/validations/api";
+import type { Prisma, VisitStatus } from "@prisma/client";
+import type { z } from "zod";
+
+import { evaluateAccessWindow, type AccessWindowResult } from "@/lib/rack-centre/access-window";
+import { identityByVisitorId } from "@/lib/rack-centre/identity.service";
+import {
+  latestInvitationEmails,
+  type InvitationEmailStatus,
+} from "@/lib/rack-centre/invitation-email";
+import { preCheckInStatusByRequestVisitor } from "@/lib/rack-centre/precheckin.service";
+import { abandonStaleSyncRuns } from "@/lib/integrations/odoo/sync-lifecycle";
 
 import { AccessRequestNotFoundError, ServiceError } from "./errors";
 
+export type ListAccessRequestsQuery = z.infer<typeof listAccessRequestsQuerySchema>;
+
 export async function assertRackCentreEnabled(ctx: TenantContext) {
-  const enabled = await isFeatureEnabledForOrg(
-    ctx.organizationId,
-    FEATURE_FLAGS.RACK_CENTRE_POC,
-  );
+  const enabled = await isRackCentrePocEnabled(ctx.organizationId);
 
   if (!enabled) {
     throw new ServiceError(
@@ -32,7 +47,20 @@ export type AccessRequestSummary = {
   windowStart: string | null;
   windowEnd: string | null;
   visitorCount: number;
+  /** Visitors imported from Odoo. Current visitors are `visitorCount`. */
+  originalVisitorCount: number;
+  createdAt: string;
   updatedAt: string;
+  lastSyncAt: string | null;
+  syncStatus: string | null;
+};
+
+export type AccessRequestSyncRun = {
+  id: string;
+  status: string;
+  trigger: string;
+  startedAt: string;
+  finishedAt: string | null;
 };
 
 export type AccessRequestVisitorSummary = {
@@ -40,8 +68,26 @@ export type AccessRequestVisitorSummary = {
   visitorId: string;
   odooPartnerId: string;
   name: string;
+  company: string | null;
+  phone: string | null;
   email: string | null;
+  checkInStatus: string | null;
+  checkInKnown: boolean;
   visitId: string | null;
+  /** Entriss visit status. Null when this person has no projected visit. */
+  visitStatus: VisitStatus | null;
+  /** False when this person was imported. True when added in Rack Centre. */
+  addedLocally: boolean;
+  preCheckInStatus: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED" | "REVOKED" | "EXPIRED";
+  invitationEmailStatus: InvitationEmailStatus;
+  invitationLastSentAt: string | null;
+  identityStatus: "Not started" | "Pending" | "Verified" | "Failed" | "Manual review";
+  preCheckInPercent: number;
+  qrAvailable: boolean;
+  windowStart: string | null;
+  windowEnd: string | null;
+  arrivalState: "allowed" | "early" | "expired" | "unset";
+  arrivalMessage: string | null;
 };
 
 export type AccessCardSummary = {
@@ -58,43 +104,217 @@ export type AccessRequestDetail = AccessRequestSummary & {
   hostMemberId: string | null;
   branchId: string | null;
   sourceUpdatedAt: string | null;
+  purpose: string | null;
+  requestedBy: string | null;
+  approvedBy: string | null;
+  approvedAutomatically: boolean;
   visitors: AccessRequestVisitorSummary[];
   cards: AccessCardSummary[];
+  importRuns: AccessRequestSyncRun[];
 };
+
+function arrivalStateFor(
+  arrival: AccessWindowResult | null,
+): AccessRequestVisitorSummary["arrivalState"] {
+  if (!arrival) {
+    return "unset";
+  }
+  if (arrival.allowed) {
+    return "allowed";
+  }
+  return arrival.code === "ACCESS_TOO_EARLY" ? "early" : "expired";
+}
 
 function toIso(value: Date | null) {
   return value ? value.toISOString() : null;
 }
 
+const syncRunSelect = {
+  id: true,
+  status: true,
+  trigger: true,
+  startedAt: true,
+  finishedAt: true,
+} as const;
+
+function toSummary(
+  row: {
+    id: string;
+    odooId: string;
+    reference: string | null;
+    companyName: string | null;
+    hostLabel: string | null;
+    locationCode: string | null;
+    sourceStatus: string | null;
+    windowStart: Date | null;
+    windowEnd: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+    lastSyncRun: {
+      status: string;
+      startedAt: Date;
+      finishedAt: Date | null;
+    } | null;
+    _count?: { requestVisitors: number };
+    requestVisitors?: Array<{ addedLocally?: boolean }>;
+    originalVisitorCount?: number;
+  },
+): AccessRequestSummary {
+  const listed = row.requestVisitors;
+  const visitorCount = listed?.length ?? row._count?.requestVisitors ?? 0;
+  const originalVisitorCount =
+    row.originalVisitorCount ??
+    (listed ? listed.filter((visitor) => !visitor.addedLocally).length : visitorCount);
+  return {
+    id: row.id,
+    odooId: row.odooId,
+    reference: row.reference,
+    companyName: row.companyName,
+    hostLabel: row.hostLabel,
+    locationCode: row.locationCode,
+    sourceStatus: row.sourceStatus,
+    windowStart: toIso(row.windowStart),
+    windowEnd: toIso(row.windowEnd),
+    visitorCount,
+    originalVisitorCount,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    lastSyncAt: toIso(row.lastSyncRun?.finishedAt ?? row.lastSyncRun?.startedAt ?? null),
+    syncStatus: row.lastSyncRun?.status ?? null,
+  };
+}
+
+function toSyncRun(run: {
+  id: string;
+  status: string;
+  trigger: string;
+  startedAt: Date;
+  finishedAt: Date | null;
+} | null): AccessRequestSyncRun[] {
+  if (!run) {
+    return [];
+  }
+  return [
+    {
+      id: run.id,
+      status: run.status,
+      trigger: run.trigger,
+      startedAt: run.startedAt.toISOString(),
+      finishedAt: toIso(run.finishedAt),
+    },
+  ];
+}
+
 export async function listAccessRequests(
   ctx: TenantContext,
-): Promise<{ items: AccessRequestSummary[] }> {
+  query: ListAccessRequestsQuery,
+): Promise<PaginatedResult<AccessRequestSummary>> {
   requirePermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ);
   await assertRackCentreEnabled(ctx);
 
-  const rows = await prisma.odooAccessRequest.findMany({
-    where: { organizationId: ctx.organizationId },
-    orderBy: [{ updatedAt: "desc" }],
-    include: {
-      _count: { select: { requestVisitors: true } },
-    },
-  });
-
-  return {
-    items: rows.map((row) => ({
-      id: row.id,
-      odooId: row.odooId,
-      reference: row.reference,
-      companyName: row.companyName,
-      hostLabel: row.hostLabel,
-      locationCode: row.locationCode,
-      sourceStatus: row.sourceStatus,
-      windowStart: toIso(row.windowStart),
-      windowEnd: toIso(row.windowEnd),
-      visitorCount: row._count.requestVisitors,
-      updatedAt: row.updatedAt.toISOString(),
-    })),
+  const where: Prisma.OdooAccessRequestWhereInput = {
+    organizationId: ctx.organizationId,
+    ...(query.reference
+      ? { reference: { contains: query.reference, mode: "insensitive" } }
+      : {}),
+    ...(query.organization
+      ? { companyName: { contains: query.organization, mode: "insensitive" } }
+      : {}),
+    ...(query.dateFrom || query.dateTo
+      ? {
+          windowStart: {
+            ...(query.dateFrom ? { gte: query.dateFrom } : {}),
+            ...(query.dateTo ? { lte: query.dateTo } : {}),
+          },
+        }
+      : {}),
   };
+
+  const [rows, total] = await Promise.all([
+    prisma.odooAccessRequest.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }],
+      skip: query.offset,
+      take: query.limit,
+      include: {
+        _count: { select: { requestVisitors: true } },
+        lastSyncRun: { select: syncRunSelect },
+      },
+    }),
+    prisma.odooAccessRequest.count({ where }),
+  ]);
+
+  const counts = await visitorCountMap(
+    ctx.organizationId,
+    rows.map((row) => row.id),
+  );
+  return buildPaginatedResult(
+    rows.map((row) => toSummary({ ...row, ...counts.get(row.id) })),
+    total,
+    query.limit,
+    query.offset,
+  );
+}
+
+/** Approved requests whose access window has not ended, plus the latest five. */
+export async function getCommandCentreAccessRequests(
+  ctx: TenantContext,
+): Promise<{ activeCount: number; latest: AccessRequestSummary[] }> {
+  requirePermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ);
+  await assertRackCentreEnabled(ctx);
+  await abandonStaleSyncRuns(ctx.organizationId);
+
+  const now = new Date();
+  const activeWhere: Prisma.OdooAccessRequestWhereInput = {
+    organizationId: ctx.organizationId,
+    OR: [{ windowEnd: null }, { windowEnd: { gte: now } }],
+  };
+
+  const [activeCount, rows] = await Promise.all([
+    prisma.odooAccessRequest.count({ where: activeWhere }),
+    prisma.odooAccessRequest.findMany({
+      where: activeWhere,
+      orderBy: [{ windowEnd: { sort: "asc", nulls: "last" } }],
+      take: 5,
+      include: {
+        _count: { select: { requestVisitors: true } },
+        lastSyncRun: { select: syncRunSelect },
+      },
+    }),
+  ]);
+
+  const counts = await visitorCountMap(
+    ctx.organizationId,
+    rows.map((row) => row.id),
+  );
+  return {
+    activeCount,
+    latest: rows.map((row) => toSummary({ ...row, ...counts.get(row.id) })),
+  };
+}
+
+async function visitorCountMap(organizationId: string, requestIds: string[]) {
+  const map = new Map<string, { originalVisitorCount: number; visitorCount: number }>();
+  if (requestIds.length === 0) {
+    return map;
+  }
+  const rows = await prisma.odooRequestVisitor.groupBy({
+    by: ["accessRequestId", "addedLocally"],
+    where: { organizationId, accessRequestId: { in: requestIds } },
+    _count: { _all: true },
+  });
+  for (const row of rows) {
+    const current = map.get(row.accessRequestId) ?? {
+      originalVisitorCount: 0,
+      visitorCount: 0,
+    };
+    current.visitorCount += row._count._all;
+    if (!row.addedLocally) {
+      current.originalVisitorCount += row._count._all;
+    }
+    map.set(row.accessRequestId, current);
+  }
+  return map;
 }
 
 export async function getAccessRequest(
@@ -103,15 +323,25 @@ export async function getAccessRequest(
 ): Promise<AccessRequestDetail> {
   requirePermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ);
   await assertRackCentreEnabled(ctx);
+  await abandonStaleSyncRuns(ctx.organizationId);
 
   const row = await prisma.odooAccessRequest.findFirst({
     where: { id: requestId, organizationId: ctx.organizationId },
     include: {
+      lastSyncRun: { select: syncRunSelect },
       requestVisitors: {
         include: {
           visitor: {
-            select: { id: true, firstName: true, lastName: true, email: true },
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              email: true,
+              phone: true,
+              company: true,
+            },
           },
+          visit: { select: { status: true } },
         },
         orderBy: [{ createdAt: "asc" }],
       },
@@ -123,29 +353,94 @@ export async function getAccessRequest(
     throw new AccessRequestNotFoundError(requestId);
   }
 
-  return {
-    id: row.id,
-    odooId: row.odooId,
-    reference: row.reference,
-    companyName: row.companyName,
-    hostLabel: row.hostLabel,
-    hostMemberId: row.hostMemberId,
-    branchId: row.branchId,
-    locationCode: row.locationCode,
-    sourceStatus: row.sourceStatus,
-    sourceUpdatedAt: toIso(row.sourceUpdatedAt),
-    windowStart: toIso(row.windowStart),
-    windowEnd: toIso(row.windowEnd),
-    visitorCount: row.requestVisitors.length,
-    updatedAt: row.updatedAt.toISOString(),
-    visitors: row.requestVisitors.map((link) => ({
+  const snapshot = readStoredAccessRequestSnapshot(row.rawSnapshot);
+  const [preCheckIns, identities, grace, branch] = await Promise.all([
+    preCheckInStatusByRequestVisitor(
+      ctx.organizationId,
+      row.requestVisitors.map((link) => link.id),
+    ),
+    identityByVisitorId(
+      ctx.organizationId,
+      row.requestVisitors.map((link) => link.visitorId),
+    ),
+    prisma.organizationSettings.findUnique({
+      where: { organizationId: ctx.organizationId },
+      select: {
+        earlyArrivalGraceMinutes: true,
+        lateArrivalGraceMinutes: true,
+      },
+    }),
+    row.branchId
+      ? prisma.branch.findFirst({
+          where: { id: row.branchId, organizationId: ctx.organizationId },
+          select: { timezone: true },
+        })
+      : Promise.resolve(null),
+  ]);
+  const invitationEmails = await latestInvitationEmails(
+    ctx.organizationId,
+    [...preCheckIns.values()]
+      .map((item) => item.preCheckInId)
+      .filter((id): id is string => Boolean(id)),
+  );
+  const arrivalNow = new Date();
+  const visitors = matchVisitorCheckIns(
+    row.requestVisitors.map((link) => ({
       id: link.id,
       visitorId: link.visitorId,
       odooPartnerId: link.odooPartnerId,
       name: `${link.visitor.firstName} ${link.visitor.lastName}`.trim(),
+      company: link.visitor.company,
+      phone: link.visitor.phone,
       email: link.visitor.email,
       visitId: link.visitId,
+      visitStatus: link.visit?.status ?? null,
+      addedLocally: link.addedLocally,
+      windowStart: link.windowStart ?? row.windowStart,
+      windowEnd: link.windowEnd ?? row.windowEnd,
     })),
+    snapshot,
+  ).map((visitor) => {
+    const preCheckIn = preCheckIns.get(visitor.id);
+    const arrival = visitor.windowStart && visitor.windowEnd
+      ? evaluateAccessWindow({
+          now: arrivalNow,
+          windowStart: visitor.windowStart,
+          windowEnd: visitor.windowEnd,
+          earlyGraceMinutes: grace?.earlyArrivalGraceMinutes ?? 0,
+          lateGraceMinutes: grace?.lateArrivalGraceMinutes ?? 0,
+          timeZone: branch?.timezone ?? undefined,
+        })
+      : null;
+    return {
+      ...visitor,
+      windowStart: toIso(visitor.windowStart),
+      windowEnd: toIso(visitor.windowEnd),
+      arrivalState: arrivalStateFor(arrival),
+      arrivalMessage: arrival && !arrival.allowed ? arrival.message : null,
+      preCheckInStatus: preCheckIn?.status ?? "NOT_STARTED",
+      preCheckInPercent: preCheckIn?.completionPercentage ?? 0,
+      invitationEmailStatus: preCheckIn?.preCheckInId
+        ? invitationEmails.get(preCheckIn.preCheckInId)?.status ?? "not_sent"
+        : "not_sent",
+      invitationLastSentAt: preCheckIn?.preCheckInId
+        ? invitationEmails.get(preCheckIn.preCheckInId)?.lastSentAt ?? null
+        : null,
+      qrAvailable: preCheckIn?.qrAvailable ?? false,
+      identityStatus: identities.get(visitor.visitorId)?.status ?? "Not started",
+    };
+  });
+
+  return {
+    ...toSummary({ ...row, requestVisitors: row.requestVisitors }),
+    hostMemberId: row.hostMemberId,
+    branchId: row.branchId,
+    sourceUpdatedAt: toIso(row.sourceUpdatedAt),
+    purpose: snapshot?.purpose ?? null,
+    requestedBy: snapshot?.requestedBy ?? null,
+    approvedBy: snapshot?.approvedBy ?? null,
+    approvedAutomatically: snapshot?.approvedAutomatically ?? false,
+    visitors,
     cards: row.cards.map((card) => ({
       id: card.id,
       odooCardId: card.odooCardId,
@@ -155,5 +450,6 @@ export async function getAccessRequest(
       validFrom: toIso(card.validFrom),
       validTo: toIso(card.validTo),
     })),
+    importRuns: toSyncRun(row.lastSyncRun),
   };
 }

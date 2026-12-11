@@ -11,6 +11,13 @@ import { sendVisitInvitation } from "@/lib/notifications/visit-invitation";
 import { writeAuditLog } from "@/lib/audit/logger";
 import { buildPaginatedResult } from "@/lib/api/pagination";
 import { prisma } from "@/lib/db/client";
+import { assertVisitArrivalAllowed } from "@/lib/rack-centre/access-window.service";
+import { assertHseForCheckIn } from "@/lib/rack-centre/hse.service";
+import { publishVisitMovement } from "@/lib/rack-centre/odoo-outbound.service";
+import {
+  isRackCentreDataIsolated,
+  rackCentreVisitWhere,
+} from "@/lib/rack-centre/data-scope";
 import { assertOrgScope } from "@/lib/api/assert-org-scope";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { requirePermission } from "@/lib/tenant/tenant-context";
@@ -33,6 +40,7 @@ import { resolveBranchConfig, resolveOrganizationConfig } from "@/lib/settings/r
 import { generateBadgeData } from "./badge.service";
 import {
   QrCheckInDisabledError,
+  ServiceError,
   VisitCheckInError,
   VisitCheckOutError,
   VisitNotFoundError,
@@ -338,9 +346,11 @@ export async function checkInVisit(
 ): Promise<Visit> {
   checkInVisitSchema.parse({ visitId });
 
-  return updateVisitStatus(ctx, visitId, {
+  const visit = await updateVisitStatus(ctx, visitId, {
     status: VisitStatus.CHECKED_IN,
   });
+  await publishVisitMovement(ctx, visit.id, "CHECK_IN");
+  return visit;
 }
 
 export async function checkOutVisit(
@@ -349,9 +359,11 @@ export async function checkOutVisit(
 ): Promise<Visit> {
   checkOutVisitSchema.parse({ visitId });
 
-  return updateVisitStatus(ctx, visitId, {
+  const visit = await updateVisitStatus(ctx, visitId, {
     status: VisitStatus.CHECKED_OUT,
   });
+  await publishVisitMovement(ctx, visit.id, "CHECK_OUT");
+  return visit;
 }
 
 export async function approveVisit(
@@ -375,7 +387,13 @@ export async function approveVisit(
     notes,
   });
 
-  await ensureVisitQR(ctx, visitId);
+  try {
+    await ensureVisitQR(ctx, visitId);
+  } catch (error) {
+    if (!(error instanceof ServiceError) || error.code !== "PRECHECK_INCOMPLETE") {
+      throw error;
+    }
+  }
 
   return visit;
 }
@@ -440,9 +458,11 @@ export async function findVisitByVisitorDetails(
     });
   }
 
+  const isolated = await isRackCentreDataIsolated(ctx.organizationId);
   const visits = await prisma.visit.findMany({
     where: {
       organizationId: ctx.organizationId,
+      ...rackCentreVisitWhere(isolated),
       ...(criteria.branchId ? { branchId: criteria.branchId } : {}),
       status: criteria.status ?? {
         in: [
@@ -575,6 +595,7 @@ async function completeVisitCheckIn(
   });
 
   const badge = await generateBadgeData(ctx, visit.id);
+  await publishVisitMovement(ctx, updated.id, "CHECK_IN");
 
   return {
     state: normalizeVisitState(updated),
@@ -621,10 +642,28 @@ export async function checkInWithVisitId(
     }),
   );
 
+  await assertHseForCheckIn(ctx, {
+    visitId: visitDetail.id,
+    visitorId: visitDetail.visitorId,
+  });
+
   enforceVisitCheckInPolicy(
     visitDetail,
     branchConfig.operational,
     { source, userId: ctx.userId },
+  );
+
+  await assertVisitArrivalAllowed(
+    ctx,
+    {
+      visitId: visitDetail.id,
+      visitorId: visitDetail.visitorId,
+      odooAccessRequestId: visitDetail.odooAccessRequestId ?? null,
+      windowStart: visitDetail.windowStart ?? null,
+      windowEnd: visitDetail.windowEnd ?? null,
+      timeZone: visitDetail.branch.timezone,
+    },
+    meta,
   );
 
   const visit = await getVisitById(ctx, visitId);
@@ -693,6 +732,8 @@ export async function checkOutWithVisitId(
     userAgent: meta?.userAgent ?? null,
   });
 
+  await publishVisitMovement(ctx, updated.id, "CHECK_OUT");
+
   return { visit: updated };
 }
 
@@ -727,6 +768,8 @@ export async function checkOutWithQR(
     ipAddress: meta?.ipAddress ?? null,
     userAgent: meta?.userAgent ?? null,
   });
+
+  await publishVisitMovement(ctx, updated.id, "CHECK_OUT");
 
   return { visit: updated };
 }
@@ -770,9 +813,11 @@ export async function listVisitsByOrganization(
 
   const limit = Math.min(options?.limit ?? 25, 100);
   const offset = options?.offset ?? 0;
+  const isolated = await isRackCentreDataIsolated(ctx.organizationId);
 
   const where = {
     organizationId: ctx.organizationId,
+    ...rackCentreVisitWhere(isolated),
     ...(options?.status ? { status: options.status } : {}),
     ...(options?.branchId ? { branchId: options.branchId } : {}),
     ...(options?.visitorId ? { visitorId: options.visitorId } : {}),

@@ -11,6 +11,7 @@ export function Drawer({
   header,
   children,
   className,
+  overlayClassName,
 }: {
   open: boolean;
   onClose: () => void;
@@ -18,6 +19,7 @@ export function Drawer({
   header?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
+  overlayClassName?: string;
 }) {
   useEffect(() => {
     if (!open) {
@@ -44,7 +46,7 @@ export function Drawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className={cn("fixed inset-0 z-50 flex justify-end", overlayClassName)}>
       <button
         type="button"
         className="absolute inset-0 bg-[var(--foreground)]/40"

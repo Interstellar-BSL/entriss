@@ -233,6 +233,8 @@ export const config = {
     "/reset-password",
     "/kiosk",
     "/kiosk/:path*",
+    "/pre-check-in",
+    "/pre-check-in/:path*",
     "/dashboard",
     "/dashboard/:path*",
     "/settings",

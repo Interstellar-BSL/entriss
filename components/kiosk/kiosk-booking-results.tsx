@@ -3,17 +3,11 @@
 import { StatusBadge } from "@/components/ui/badge";
 import { kioskHostLabel, kioskVisitorName } from "@/lib/kiosk/visit-display";
 import type { VisitWithRelations } from "@/lib/services/internal/visit-include";
+import { formatDisplayDateTime } from "@/lib/datetime/display";
 import { cn } from "@/lib/utils/cn";
 
 function formatScheduledTime(value: string | Date | null | undefined) {
-  if (!value) {
-    return "—";
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
+  return formatDisplayDateTime(value) ?? "—";
 }
 
 export function KioskBookingResultCard({

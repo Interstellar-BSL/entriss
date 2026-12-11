@@ -115,6 +115,9 @@ export type VisitWithRelations = {
   qrToken: string | null;
   qrExpiresAt: Date | null;
   badgeNumber: string | null;
+  odooAccessRequestId?: string | null;
+  windowStart?: Date | null;
+  windowEnd?: Date | null;
   visitor: {
     id: string;
     firstName: string;

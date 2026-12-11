@@ -3,6 +3,7 @@ import {
   loadAnalyticsVisitRows,
   type AnalyticsVisitRow,
 } from "@/lib/analytics/visit-rows";
+import { isRackCentreDataIsolated } from "@/lib/rack-centre/data-scope";
 import type { TenantContext } from "@/lib/tenant/tenant-context";
 
 const inflightLoads = new Map<string, Promise<AnalyticsVisitRow[]>>();
@@ -10,9 +11,10 @@ const inflightLoads = new Map<string, Promise<AnalyticsVisitRow[]>>();
 function buildDatasetKey(
   ctx: TenantContext,
   range: AnalyticsDateRange,
-  branchId?: string,
+  branchId: string | undefined,
+  isolated: boolean,
 ) {
-  return `${ctx.organizationId}:${range.from.toISOString()}:${range.to.toISOString()}:${branchId ?? "*"}`;
+  return `${ctx.organizationId}:${range.from.toISOString()}:${range.to.toISOString()}:${branchId ?? "*"}:${isolated ? "rack" : "all"}`;
 }
 
 export async function getAnalyticsVisitDataset(
@@ -20,7 +22,8 @@ export async function getAnalyticsVisitDataset(
   range: AnalyticsDateRange,
   branchId?: string,
 ): Promise<AnalyticsVisitRow[]> {
-  const key = buildDatasetKey(ctx, range, branchId);
+  const isolated = await isRackCentreDataIsolated(ctx.organizationId);
+  const key = buildDatasetKey(ctx, range, branchId, isolated);
   const existing = inflightLoads.get(key);
   if (existing) {
     return existing;

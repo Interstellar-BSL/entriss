@@ -5,20 +5,11 @@ import { Button } from "@/components/ui/button";
 import { VisitStatus } from "@prisma/client";
 import type { VisitWithRelations } from "@/lib/services/internal/visit-include";
 import { kioskHostLabel } from "@/lib/kiosk/visit-display";
+import { formatDisplayDateTime } from "@/lib/datetime/display";
 import { cn } from "@/lib/utils/cn";
 
 function formatScheduledAt(value: string | Date | null) {
-  if (!value) {
-    return "Not scheduled";
-  }
-
-  return new Date(value).toLocaleString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatDisplayDateTime(value) ?? "Not scheduled";
 }
 
 export function KioskBookingCard({

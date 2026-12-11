@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { memo } from "react";
 
+import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
 
@@ -34,9 +35,15 @@ export const ReceptionWorkspaceNav = memo(function ReceptionWorkspaceNav({
   onChange: (workspace: ReceptionWorkspace) => void;
   operationsBadge?: number;
 }) {
+  const rackCentre = useRackCentreVisual();
+
   return (
     <nav
-      className="flex gap-1 overflow-x-auto border-b border-[var(--border)] pb-px"
+      className={
+        rackCentre
+          ? "rc-underline-tabs"
+          : "flex gap-1 overflow-x-auto border-b border-[var(--border)] pb-px"
+      }
       aria-label="Reception workspaces"
     >
       {WORKSPACES.map((workspace) => {
@@ -46,6 +53,28 @@ export const ReceptionWorkspaceNav = memo(function ReceptionWorkspaceNav({
           workspace.id === "operations" && operationsBadge
             ? operationsBadge
             : undefined;
+
+        if (rackCentre) {
+          const label = workspace.id === "command" ? "Today" : workspace.label;
+          const shortLabel = workspace.id === "command" ? "Today" : workspace.shortLabel;
+          return (
+            <button
+              key={workspace.id}
+              type="button"
+              className={isActive ? "is-active" : undefined}
+              onClick={() => onChange(workspace.id)}
+            >
+              <Icon className="mr-1.5 inline h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{label}</span>
+              <span className="sm:hidden">{shortLabel}</span>
+              {badge !== undefined ? (
+                <span className="ml-2 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-amber-900">
+                  {badge}
+                </span>
+              ) : null}
+            </button>
+          );
+        }
 
         return (
           <Button

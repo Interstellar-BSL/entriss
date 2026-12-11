@@ -21,6 +21,13 @@ export const listVisitsQuerySchema = paginationQuerySchema.extend({
   dateTo: z.coerce.date().optional(),
 });
 
+export const listAccessRequestsQuerySchema = paginationQuerySchema.extend({
+  reference: z.string().trim().min(1).max(100).optional(),
+  organization: z.string().trim().min(1).max(255).optional(),
+  dateFrom: z.coerce.date().optional(),
+  dateTo: z.coerce.date().optional(),
+});
+
 export const createVisitorRequestSchema = staffCreateVisitorRequestSchema;
 
 export const resolveVisitorIdentityQuerySchema = resolveVisitorIdentitySchema;
@@ -85,6 +92,17 @@ export function parseListVisitsQuery(url: URL) {
     branchId: url.searchParams.get("branchId") ?? undefined,
     visitorId: url.searchParams.get("visitorId") ?? undefined,
     hostMemberId: url.searchParams.get("hostMemberId") ?? undefined,
+    dateFrom: url.searchParams.get("dateFrom") ?? undefined,
+    dateTo: url.searchParams.get("dateTo") ?? undefined,
+  });
+}
+
+export function parseListAccessRequestsQuery(url: URL) {
+  return listAccessRequestsQuerySchema.parse({
+    limit: url.searchParams.get("limit") ?? undefined,
+    offset: url.searchParams.get("offset") ?? undefined,
+    reference: url.searchParams.get("reference") ?? undefined,
+    organization: url.searchParams.get("organization") ?? undefined,
     dateFrom: url.searchParams.get("dateFrom") ?? undefined,
     dateTo: url.searchParams.get("dateTo") ?? undefined,
   });
