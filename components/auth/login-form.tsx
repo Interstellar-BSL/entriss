@@ -2,16 +2,16 @@
 
 import Link from "next/link";
 import { signIn } from "next-auth/react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { resolvePostLoginPath } from "@/lib/auth/post-login-path";
 
 export function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") ?? "/";
+  const callbackUrl = resolvePostLoginPath(searchParams.get("callbackUrl"));
   const resetSuccess = searchParams.get("reset") === "success";
 
   const [email, setEmail] = useState("");
@@ -31,6 +31,8 @@ export function LoginForm() {
     submitLockRef.current = true;
     setLoading(true);
 
+    let leaving = false;
+
     try {
       const result = await signIn("credentials", {
         email,
@@ -38,20 +40,28 @@ export function LoginForm() {
         redirect: false,
       });
 
-      if (result?.error) {
+      if (!result?.ok || result.error) {
         setError(
-          result.error === "CredentialsSignin"
+          !result?.error || result.error === "CredentialsSignin"
             ? "Invalid email or password. Please try again."
             : result.error,
         );
         return;
       }
 
-      router.push(callbackUrl);
-      router.refresh();
+      // The session cookie is set before signIn resolves. A full document
+      // load sends that cookie on the next request. Client router.push plus
+      // router.refresh re-renders this page, which redirects while the URL
+      // stays on /login and leaves only the auth background.
+      leaving = true;
+      window.location.assign(callbackUrl);
+    } catch {
+      setError("Sign in failed. Please try again.");
     } finally {
-      submitLockRef.current = false;
-      setLoading(false);
+      if (!leaving) {
+        submitLockRef.current = false;
+        setLoading(false);
+      }
     }
   }
 

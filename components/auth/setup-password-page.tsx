@@ -69,13 +69,12 @@ function SetupPasswordContent() {
         redirect: false,
       });
 
-      if (signInResult?.error) {
+      if (signInResult?.error || signInResult?.ok === false) {
         router.push("/login");
         return;
       }
 
-      router.push("/dashboard");
-      router.refresh();
+      window.location.assign("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to set password");
       setSubmitting(false);

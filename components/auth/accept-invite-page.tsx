@@ -64,13 +64,14 @@ function AcceptInviteContent() {
         redirect: false,
       });
 
-      if (signInResult?.error) {
+      if (signInResult?.error || signInResult?.ok === false) {
         router.push("/login");
         return;
       }
 
-      router.push(result.organizationStatus === "APPROVED" ? "/dashboard" : "/request-access");
-      router.refresh();
+      window.location.assign(
+        result.organizationStatus === "APPROVED" ? "/dashboard" : "/request-access",
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to accept invitation");
       setSubmitting(false);
