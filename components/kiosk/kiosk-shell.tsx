@@ -4,6 +4,8 @@ import { useSession } from "next-auth/react";
 import { useCallback, useMemo, useState } from "react";
 
 import { useRackCentreVisual } from "@/components/rack-centre/visual";
+import { RackCentreFindVisitFlow } from "@/components/rack-centre/kiosk/find-visit-flow";
+import { RackCentreQrScanFlow } from "@/components/rack-centre/kiosk/qr-scan-flow";
 import { KioskBookingFlow } from "@/components/kiosk/kiosk-booking-flow";
 import type { KioskBranding } from "@/components/kiosk/kiosk-branding";
 import { KioskHome } from "@/components/kiosk/kiosk-home";
@@ -18,7 +20,7 @@ import {
   useKioskOperational,
 } from "@/lib/kiosk/kiosk-operational-context";
 
-export type KioskScreen = "home" | "qr" | "booking" | "register";
+export type KioskScreen = "home" | "qr" | "booking" | "checkout" | "register";
 
 function KioskShellContent() {
   const { data: session } = useSession();
@@ -54,8 +56,11 @@ function KioskShellContent() {
   }, []);
 
   const goRegister = useCallback(() => {
+    if (rackCentre) {
+      return;
+    }
     setScreen("register");
-  }, []);
+  }, [rackCentre]);
 
   useKioskInactivity(goHome, screen !== "home");
 
@@ -80,25 +85,34 @@ function KioskShellContent() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      {screen === "qr" ? (
+      {screen === "qr" && rackCentre ? (
+        <RackCentreQrScanFlow
+          qrEnabled={qrCheckInEnabled}
+          onBack={goHome}
+          onFindVisit={() => goBooking()}
+        />
+      ) : screen === "qr" ? (
         <KioskQrFlow
           qrEnabled={qrCheckInEnabled}
           onBack={goHome}
           onFindBooking={goBooking}
-          onRegister={allowWalkIns ? goRegister : undefined}
+          onRegister={!allowWalkIns ? undefined : goRegister}
         />
-      ) : screen === "booking" ? (
+      ) : screen === "booking" && rackCentre ? (
+        <RackCentreFindVisitFlow onBack={goHome} />
+      ) : screen === "booking" || screen === "checkout" ? (
         <KioskBookingFlow
+          intent={screen === "checkout" ? "checkout" : "lookup"}
           onBack={goHome}
           onTryBooking={() => goBooking()}
           initialQuery={bookingQuery}
         />
-      ) : screen === "register" ? (
+      ) : screen === "register" && !rackCentre ? (
         <KioskRegisterFlow onBack={goHome} onTryBooking={goBooking} />
       ) : (
         <KioskHome
           branding={branding}
-          allowWalkIns={allowWalkIns}
+          allowWalkIns={rackCentre ? false : allowWalkIns}
           qrEnabled={qrCheckInEnabled}
           onSelect={setScreen}
           onSearch={goBooking}

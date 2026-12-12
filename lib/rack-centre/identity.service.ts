@@ -2,8 +2,10 @@ import { writeAuditLog } from "@/lib/audit/logger";
 import { prisma } from "@/lib/db/client";
 import { isRackCentrePocEnabled } from "@/lib/rack-centre/flag";
 import {
+  IDENTITY_CHECK_IN_MESSAGE,
   IDENTITY_PROVIDER,
   IDENTITY_QR_MESSAGE,
+  identityAllowsCheckIn,
   identityAllowsQr,
   identityAuditMetadata,
   identityResultMessage,
@@ -13,6 +15,7 @@ import {
   type IdentityStatusLabel,
   type IdentityVerificationStatus,
 } from "@/lib/rack-centre/identity";
+import { PolicyError } from "@/lib/server/errors/policy.errors";
 import { verifyNinBasic } from "@/lib/rack-centre/prembly-nin-basic";
 import {
   decideInvitationAccess,
@@ -110,6 +113,33 @@ export async function identityBlocksQr(organizationId: string, visitorId: string
     required: true,
     status: row?.status ?? "NOT_STARTED",
   });
+}
+
+/** Server-side check-in gate aligned with reception and kiosk confirmation rules. */
+export async function assertIdentityForCheckIn(
+  ctx: TenantContext,
+  target: { visitorId: string },
+) {
+  if (!(await isRackCentrePocEnabled(ctx.organizationId))) {
+    return;
+  }
+  const required = await identityRequired(ctx.organizationId);
+  const row = await prisma.identityVerification.findUnique({
+    where: {
+      organizationId_visitorId: {
+        organizationId: ctx.organizationId,
+        visitorId: target.visitorId,
+      },
+    },
+    select: { status: true },
+  });
+  const allowed = identityAllowsCheckIn({
+    required,
+    status: row?.status ?? "NOT_STARTED",
+  });
+  if (!allowed) {
+    throw new PolicyError("IDENTITY_REQUIRED", IDENTITY_CHECK_IN_MESSAGE);
+  }
 }
 
 export async function getVisitorIdentity(ctx: TenantContext, visitorId: string) {

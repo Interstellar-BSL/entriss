@@ -2,11 +2,13 @@ import { prisma } from "@/lib/db/client";
 import { getTenantContext } from "@/lib/auth/session";
 import { ACCESS_WINDOW_TIME_ZONE } from "@/lib/rack-centre/access-window";
 import { activityTrendDays, buildActivityTrend, type ActivityTrendPoint } from "@/lib/rack-centre/activity-trend";
+import { isRackCentrePocEnabled } from "@/lib/rack-centre/flag";
 import { countPendingPreCheckIns } from "@/lib/rack-centre/precheckin.service";
+import { PERMISSIONS } from "@/lib/rbac/permissions";
 import type { AccessRequestSummary } from "@/lib/services/access-request.service";
 import { getCommandCentreAccessRequests } from "@/lib/services/access-request.service";
 import { ServiceError } from "@/lib/services/errors";
-import { PermissionDeniedError } from "@/lib/tenant/tenant-context";
+import { hasPermission, PermissionDeniedError } from "@/lib/tenant/tenant-context";
 
 export interface CommandCentreKpi {
   label: string;
@@ -78,7 +80,51 @@ function stamp(value: Date) {
   return compactStamp.format(value);
 }
 
+function metaString(metadata: unknown, key: string) {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+    return null;
+  }
+  const value = (metadata as Record<string, unknown>)[key];
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+const lagosDay = new Intl.DateTimeFormat("en-CA", {
+  timeZone: ACCESS_WINDOW_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function relativeTime(at: Date, now: Date) {
+  const elapsed = now.getTime() - at.getTime();
+  const minutes = Math.round(elapsed / 60000);
+  if (minutes < 1) {
+    return "Just now";
+  }
+  if (minutes < 60) {
+    return minutes === 1 ? "1 min ago" : `${minutes} min ago`;
+  }
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) {
+    return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
+  }
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  if (lagosDay.format(at) === lagosDay.format(yesterday)) {
+    return "Yesterday";
+  }
+  return stamp(at);
+}
+
+function place(action: string, location: string | null | undefined) {
+  const recorded = location?.trim();
+  if (!recorded) {
+    return action;
+  }
+  return `${action} at ${recorded}`;
+}
+
 async function readActivity(organizationId: string): Promise<CommandCentreFeedItem[]> {
+  const now = new Date();
   const [arrivals, departures, audits] = await Promise.all([
     prisma.visit.findMany({
       where: { organizationId, checkedInAt: { not: null } },
@@ -88,6 +134,7 @@ async function readActivity(organizationId: string): Promise<CommandCentreFeedIt
         id: true,
         checkedInAt: true,
         visitor: { select: { firstName: true, lastName: true } },
+        branch: { select: { name: true } },
       },
     }),
     prisma.visit.findMany({
@@ -98,6 +145,7 @@ async function readActivity(organizationId: string): Promise<CommandCentreFeedIt
         id: true,
         checkedOutAt: true,
         visitor: { select: { firstName: true, lastName: true } },
+        branch: { select: { name: true } },
       },
     }),
     prisma.auditLog.findMany({
@@ -111,6 +159,18 @@ async function readActivity(organizationId: string): Promise<CommandCentreFeedIt
     }),
   ]);
 
+  const visitorIds = audits
+    .map((row) => metaString(row.metadata, "visitorId"))
+    .filter((id): id is string => Boolean(id));
+  const namedVisitors =
+    visitorIds.length === 0
+      ? []
+      : await prisma.visitor.findMany({
+          where: { organizationId, id: { in: visitorIds } },
+          select: { id: true, firstName: true, lastName: true },
+        });
+  const names = new Map(namedVisitors.map((visitor) => [visitor.id, personName(visitor)]));
+
   const feed: Array<CommandCentreFeedItem & { at: Date }> = [];
   for (const row of arrivals) {
     if (!row.checkedInAt) {
@@ -119,9 +179,9 @@ async function readActivity(organizationId: string): Promise<CommandCentreFeedIt
     feed.push({
       id: `in-${row.id}`,
       kind: "check_in",
-      label: "Check-in",
-      detail: personName(row.visitor),
-      time: stamp(row.checkedInAt),
+      label: personName(row.visitor) || "Visitor",
+      detail: place("Checked in", row.branch.name),
+      time: relativeTime(row.checkedInAt, now),
       at: row.checkedInAt,
     });
   }
@@ -132,9 +192,9 @@ async function readActivity(organizationId: string): Promise<CommandCentreFeedIt
     feed.push({
       id: `out-${row.id}`,
       kind: "check_out",
-      label: "Check-out",
-      detail: personName(row.visitor),
-      time: stamp(row.checkedOutAt),
+      label: personName(row.visitor) || "Visitor",
+      detail: place("Checked out", row.branch.name),
+      time: relativeTime(row.checkedOutAt, now),
       at: row.checkedOutAt,
     });
   }
@@ -143,12 +203,23 @@ async function readActivity(organizationId: string): Promise<CommandCentreFeedIt
     if (!event) {
       continue;
     }
+    const reference = readReference(row.metadata);
+    const visitorId = metaString(row.metadata, "visitorId");
+    const name = (visitorId && names.get(visitorId)) || reference || "Visitor";
+    const detail =
+      event.kind === "visitor_added"
+        ? reference && name !== reference
+          ? `Additional visitor registered · ${reference}`
+          : "Additional visitor registered"
+        : event.kind === "invitation_resent"
+          ? "Invitation resent"
+          : "Invitation sent";
     feed.push({
       id: `audit-${row.id}`,
       kind: event.kind,
-      label: event.label,
-      detail: readReference(row.metadata) ?? "Access request",
-      time: stamp(row.createdAt),
+      label: name,
+      detail,
+      time: relativeTime(row.createdAt, now),
       at: row.createdAt,
     });
   }
@@ -158,12 +229,34 @@ async function readActivity(organizationId: string): Promise<CommandCentreFeedIt
     .map(({ at: _at, ...item }) => item);
 }
 
+export async function getCommandCentreTrend(
+  dayCount: 7 | 30 | 90,
+): Promise<CommandCentreTrend> {
+  const ctx = await getTenantContext();
+
+  if (!ctx || !(await isRackCentrePocEnabled(ctx.organizationId))) {
+    return {
+      points: [],
+      note: "The activity trend is unavailable.",
+      includeAccessRequests: false,
+    };
+  }
+
+  return readTrend(
+    ctx.organizationId,
+    new Date(),
+    hasPermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ),
+    dayCount,
+  );
+}
+
 async function readTrend(
   organizationId: string,
   now: Date,
   includeAccessRequests: boolean,
+  dayCount: 7 | 30 | 90 = 7,
 ): Promise<CommandCentreTrend> {
-  const days = activityTrendDays(now);
+  const days = activityTrendDays(now, dayCount);
   const start = days[0]?.start;
   const end = days[days.length - 1]?.end;
   if (!start || !end) {
@@ -198,6 +291,7 @@ async function readTrend(
     note: null,
     points: buildActivityTrend({
       now,
+      dayCount,
       accessRequestAt: requests.map((row) => row.windowStart ?? row.createdAt),
       checkInAt: visits.flatMap((row) => (row.checkedInAt ? [row.checkedInAt] : [])),
       checkOutAt: visits.flatMap((row) => (row.checkedOutAt ? [row.checkedOutAt] : [])),

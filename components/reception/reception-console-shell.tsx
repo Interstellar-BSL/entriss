@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 
@@ -9,7 +10,7 @@ import { KioskPendingApprovalScreen } from "@/components/kiosk/kiosk-pending-app
 import { LiveActivityPanel } from "@/components/reception/live-activity-panel";
 import { QrScannerDrawer } from "@/components/reception/qr-scanner-drawer";
 import { ReceptionActionBar } from "@/components/reception/reception-action-bar";
-import { RackCentreScreen } from "@/components/rack-centre/screen";
+import { RackCentreReceptionPage } from "@/components/rack-centre/reception/reception-page";
 import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { ReceptionCommandCenter } from "@/components/reception/reception-command-center";
 import { ReceptionOperationsWorkspace } from "@/components/reception/reception-operations-workspace";
@@ -431,8 +432,13 @@ export function ReceptionConsoleShell() {
     [loadVisitForAction, showToast],
   );
 
+  const router = useRouter();
   const handleOpenVisitor360 = useCallback(
     async (visitorId: string) => {
+      if (rackCentre) {
+        router.push(`/visitors/${visitorId}`);
+        return;
+      }
       try {
         const visitList = await listVisits({ visitorId, limit: 1 });
         const visitor = visitList.items[0]?.visitor;
@@ -450,7 +456,7 @@ export function ReceptionConsoleShell() {
         );
       }
     },
-    [showToast],
+    [rackCentre, router, showToast],
   );
 
   const handleOpenVisitDetails = useCallback(
@@ -463,9 +469,13 @@ export function ReceptionConsoleShell() {
         | "audit"
         | "activity" = "overview",
     ) => {
+      if (rackCentre && (tab === "overview" || tab === "audit" || tab === "activity")) {
+        router.push(`/visits/${visitId}`);
+        return;
+      }
       openVisitDrawer(visitId, tab);
     },
-    [openVisitDrawer],
+    [openVisitDrawer, rackCentre, router],
   );
 
   const handleResumeKiosk = useCallback(
@@ -907,17 +917,7 @@ export function ReceptionConsoleShell() {
   );
 
   if (rackCentre) {
-    return (
-      <div className="rc-reception">
-        <RackCentreScreen
-          section="Operations"
-          title="Reception"
-          description="The floor for today's arrivals, people on site, and departures."
-        >
-          {consoleBody}
-        </RackCentreScreen>
-      </div>
-    );
+    return <RackCentreReceptionPage />;
   }
 
   return (

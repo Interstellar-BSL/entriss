@@ -20,13 +20,28 @@ export const findVisitByVisitorDetailsSchema = z
       .transform(normalizePhone)
       .optional(),
     name: z.string().trim().min(1).max(200).optional(),
+    reference: z.string().trim().min(3).max(100).optional(),
     branchId: z.string().min(1).optional(),
     status: z
       .enum(["APPROVED", "CHECKED_IN", "PENDING"])
       .optional(),
   })
-  .refine((value) => Boolean(value.email || value.phone || value.name), {
-    message: "At least one of email, phone, or name is required",
+  .superRefine((value, ctx) => {
+    const hasVisitor = Boolean(value.email || value.phone || value.name);
+    if (value.reference && !hasVisitor) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Enter your name, email, or phone together with the request reference.",
+        path: ["reference"],
+      });
+      return;
+    }
+    if (!hasVisitor) {
+      ctx.addIssue({
+        code: "custom",
+        message: "At least one of email, phone, or name is required",
+      });
+    }
   });
 
 export type QrTokenInput = z.infer<typeof qrTokenSchema>;

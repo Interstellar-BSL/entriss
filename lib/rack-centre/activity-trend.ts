@@ -55,10 +55,11 @@ const dayLabel = new Intl.DateTimeFormat("en-GB", {
   month: "short",
 });
 
-export function activityTrendDays(now: Date): CalendarDay[] {
+export function activityTrendDays(now: Date, dayCount = 7): CalendarDay[] {
   const today = wallClock(now);
   const days: CalendarDay[] = [];
-  for (let delta = -6; delta <= 0; delta += 1) {
+  const count = Math.max(1, Math.floor(dayCount));
+  for (let delta = 1 - count; delta <= 0; delta += 1) {
     const shifted = shiftDay(today.year, today.month, today.day, delta);
     const start = dayStart(shifted.year, shifted.month, shifted.day);
     const next = shiftDay(shifted.year, shifted.month, shifted.day, 1);
@@ -86,11 +87,12 @@ function countOnDays(days: CalendarDay[], stamps: Date[]) {
 
 export function buildActivityTrend(input: {
   now: Date;
+  dayCount?: number;
   accessRequestAt: Date[];
   checkInAt: Date[];
   checkOutAt: Date[];
 }): ActivityTrendPoint[] {
-  const days = activityTrendDays(input.now);
+  const days = activityTrendDays(input.now, input.dayCount ?? 7);
   const requests = countOnDays(days, input.accessRequestAt);
   const checkIns = countOnDays(days, input.checkInAt);
   const checkOuts = countOnDays(days, input.checkOutAt);

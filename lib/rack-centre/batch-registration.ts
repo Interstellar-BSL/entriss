@@ -20,6 +20,10 @@ export const addBatchVisitorSchema = z.object({
     .trim()
     .min(3, "Enter the reason this visitor is being added.")
     .max(1000),
+  /** Operator confirmation only. This does not record an Odoo approval. */
+  operatorConfirmed: z.boolean().refine((value) => value === true, {
+    message: "Confirm that this visitor is authorized under the selected request.",
+  }),
 });
 
 export type AddBatchVisitorInput = z.infer<typeof addBatchVisitorSchema>;

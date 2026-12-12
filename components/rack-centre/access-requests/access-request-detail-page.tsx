@@ -1,120 +1,116 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { useCallback, useEffect, useId, useState } from "react";
 
-import { PrototypeBadge } from "@/components/rack-centre/visual";
-import { formatAccessDateTime, formatAccessWindow } from "@/components/rack-centre/widgets";
-import { formatSyncStatus } from "@/lib/integrations/odoo/odoo-sync-status";
 import {
-  getAccessRequest,
-  issuePreCheckInLink,
-  resendPreCheckInInvitation,
-  revokePreCheckInLink,
-  type InvitationEmailReceipt,
-} from "@/lib/api/access-requests";
+  InvitationDialogs,
+  invitationActionLabel,
+  type InvitationDialog,
+} from "@/components/rack-centre/access-requests/invitation-manager";
+import { RackIcon } from "@/components/rack-centre/shell/icon";
+import { initials } from "@/components/rack-centre/visual";
+import { listAuditLog, type AuditLogEntryView } from "@/lib/api/audit-log";
+import { getAccessRequest } from "@/lib/api/access-requests";
 import { ApiError } from "@/lib/api/client";
+import { invitationMenuActions, needsContactEmail } from "@/lib/rack-centre/invitation-actions";
+import { formatDetailSubtitle, formatLagosStamp, formatRequestWindow, requestWindowStatus } from "@/lib/rack-centre/request-window-status";
+import {
+  checkInCompliance,
+  hseBadge,
+  identityCompliance,
+  invitationCompliance,
+  preCheckCompliance,
+  type ComplianceBadge,
+} from "@/lib/rack-centre/visitor-compliance";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
-import type { AccessRequestDetail } from "@/lib/services/access-request.service";
+import type { AccessRequestDetail, AccessRequestVisitorSummary } from "@/lib/services/access-request.service";
 
-function formatWhen(value: string | null) {
-  return formatAccessDateTime(value) ?? "—";
+import "./access-request-detail.css";
+
+const TABS = [
+  ["overview", "Overview"],
+  ["visitors", "Visitors"],
+  ["cards", "Access Cards"],
+  ["activity", "Activity"],
+] as const;
+
+type DetailTab = (typeof TABS)[number][0];
+
+function Badge({ badge }: { badge: ComplianceBadge }) {
+  return (
+    <span className={`status ${badge.tone}`.trim()}>
+      <i />
+      {badge.label}
+    </span>
+  );
 }
 
-function invitationLabel(status: string) {
-  switch (status) {
-    case "pending":
-      return "Pending";
-    case "sent":
-      return "Sent";
-    case "delivered":
-      return "Delivered";
-    case "failed":
-      return "Failed";
-    default:
-      return "Not sent";
+function requestTitle(record: AccessRequestDetail) {
+  const description = record.description?.trim();
+  if (description) {
+    return description;
   }
+  const purpose = record.purpose?.trim();
+  if (purpose) {
+    return purpose;
+  }
+  const company = record.companyName?.trim();
+  if (company) {
+    return company;
+  }
+  return "Access request";
 }
 
-function invitationResult(email: string | null, receipt: InvitationEmailReceipt) {
-  if (receipt.status === "sent" || receipt.status === "delivered") {
-    return `Invitation sent to ${email || "the visitor"}.`;
+function approvalLabel(record: AccessRequestDetail) {
+  const source = record.sourceStatus?.trim();
+  if (!source) {
+    return "Not recorded";
   }
-  if (receipt.status === "pending") {
-    return "The invitation email is pending.";
+  const label = source.charAt(0).toUpperCase() + source.slice(1);
+  if (record.approvedBy) {
+    return `${label} · ${record.approvedBy}`;
   }
-  if (receipt.error?.includes("No email provider configured")) {
-    return "The visitor was kept, but this server has no Graph or SMTP email provider. Resend after the host is configured.";
+  if (record.approvedAutomatically) {
+    return `${label} · Approved automatically`;
   }
-  return receipt.error ?? "The invitation email could not be sent.";
+  return label;
 }
 
-function preCheckLabel(status: string) {
-  if (status === "COMPLETED") {
-    return "Completed";
+function cardStatus(status: string): ComplianceBadge {
+  const label = status.trim() || "Not recorded";
+  const normalized = label.toLowerCase();
+  if (normalized === "issued") {
+    return { label: "Issued", tone: "success" };
   }
-  if (status === "IN_PROGRESS") {
-    return "In progress";
+  if (normalized === "returned") {
+    return { label: "Returned", tone: "" };
   }
-  if (status === "EXPIRED") {
-    return "Expired";
+  if (normalized === "none") {
+    return { label: "None", tone: "" };
   }
-  if (status === "REVOKED") {
-    return "Revoked";
-  }
-  return "Not started";
-}
-
-function visitStatusLabel(status: string | null) {
-  switch (status) {
-    case "CHECKED_IN":
-      return "Checked in";
-    case "CHECKED_OUT":
-      return "Checked out";
-    case "APPROVED":
-      return "Approved";
-    case "PENDING":
-      return "Pending";
-    case "REJECTED":
-      return "Rejected";
-    case "CANCELLED":
-      return "Cancelled";
-    default:
-      return "No visit";
-  }
-}
-
-function odooCheckInLabel(status: string | null, known: boolean) {
-  if (!known) {
-    return "Not in snapshot";
-  }
-  if (status === "checked_in") {
-    return "Checked in";
-  }
-  if (status === "checked_out") {
-    return "Checked out";
-  }
-  return "Not arrived";
+  return { label: label.charAt(0).toUpperCase() + label.slice(1), tone: "" };
 }
 
 export function AccessRequestDetailPage() {
   const params = useParams<{ requestId: string }>();
   const requestId = params.requestId;
+  const router = useRouter();
+  const tabListId = useId();
   const { data: session } = useSession();
-  const canRegisterVisitors = (session?.user?.permissions ?? []).includes(
-    PERMISSIONS.VISITOR_CREATE,
-  );
+  const canRegisterVisitors = (session?.user?.permissions ?? []).includes(PERMISSIONS.VISITOR_CREATE);
   const [record, setRecord] = useState<AccessRequestDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [linkNotice, setLinkNotice] = useState<string | null>(null);
-  const [linkBusy, setLinkBusy] = useState<string | null>(null);
-  const [detailTab, setDetailTab] = useState<"overview" | "visitors" | "cards" | "activity">(
-    "overview",
-  );
+  const [dialog, setDialog] = useState<InvitationDialog | null>(null);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [menuBox, setMenuBox] = useState<{ top: number; left: number } | null>(null);
+  const [tab, setTab] = useState<DetailTab>("visitors");
+  const [activity, setActivity] = useState<AuditLogEntryView[]>([]);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityError, setActivityError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!requestId) {
@@ -127,9 +123,7 @@ export function AccessRequestDetailPage() {
       setRecord(result.accessRequest);
     } catch (err) {
       setRecord(null);
-      setError(
-        err instanceof ApiError ? err.message : "Could not load this access request.",
-      );
+      setError(err instanceof ApiError ? err.message : "Could not load this access request.");
     } finally {
       setLoading(false);
     }
@@ -139,23 +133,101 @@ export function AccessRequestDetailPage() {
     void load();
   }, [load]);
 
-  const approvedBy = record
-    ? record.approvedBy
-      ? record.approvedBy
-      : record.approvedAutomatically
-        ? "Approved automatically"
-        : "—"
-    : "—";
+  useEffect(() => {
+    if (tab !== "activity" || !record?.reference) {
+      return;
+    }
+    let cancelled = false;
+    setActivityLoading(true);
+    setActivityError(null);
+    void listAuditLog({ request: record.reference, page: 1 })
+      .then((page) => {
+        if (!cancelled) {
+          setActivity(page.items);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setActivity([]);
+          setActivityError(err instanceof ApiError ? err.message : "Could not load activity.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setActivityLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, record]);
+
+  useEffect(() => {
+    if (!menuFor) {
+      return;
+    }
+    function close(event: MouseEvent) {
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest("[data-row-menu]")) {
+        setMenuFor(null);
+      }
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenuFor(null);
+      }
+    }
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuFor]);
+
+  function openHeaderInvitations() {
+    if (!record) {
+      return;
+    }
+    const missing = record.visitors.filter(needsContactEmail);
+    setMenuFor(null);
+    if (missing.length > 0) {
+      setDialog({ type: "contact", visitorIds: missing.map((visitor) => visitor.id), followUp: "send" });
+      return;
+    }
+    setDialog({ type: "send", selectedIds: "eligible" });
+  }
+
+  function openVisitorAction(visitor: AccessRequestVisitorSummary, action: ReturnType<typeof invitationMenuActions>[number]) {
+    setMenuFor(null);
+    if (action === "send") {
+      if (!visitor.email?.trim()) {
+        setDialog({ type: "contact", visitorIds: [visitor.id], followUp: "send" });
+        return;
+      }
+      setDialog({ type: "send", selectedIds: [visitor.id] });
+      return;
+    }
+    if (action === "resend") {
+      setDialog({ type: "resend", visitorId: visitor.id });
+      return;
+    }
+    if (action === "send-new") {
+      if (!visitor.email?.trim()) {
+        setDialog({ type: "contact", visitorIds: [visitor.id], followUp: "send-new" });
+        return;
+      }
+      setDialog({ type: "send-new", visitorId: visitor.id });
+      return;
+    }
+    setDialog({ type: "revoke", visitorId: visitor.id });
+  }
+
+  const status = record ? requestWindowStatus(record) : null;
+  const visitorNames = new Map(record?.visitors.map((visitor) => [visitor.visitorId, visitor.name]) ?? []);
 
   return (
-    <>
-      <div className="page-heading">
-        <div>
-          <h1>Access request</h1>
-          <p>Imported request, visitors, and access cards.</p>
-        </div>
-      </div>
-
+    <div className="request-detail">
       {loading ? <p className="empty">Loading access request…</p> : null}
       {!loading && error ? (
         <p className="notice alert" role="alert">
@@ -165,269 +237,316 @@ export function AccessRequestDetailPage() {
           </button>
         </p>
       ) : null}
-
-      {!loading && record ? (
-        <div className="page-stack">
-            <section className="panel content-card">
-              <Link href="/access-requests" className="back-link">
-                <ArrowLeft size={14} aria-hidden /> All requests
-              </Link>
-              <div className="detail-title rc-detail-head">
+      {!loading && record && status ? (
+        <>
+          <Link href="/access-requests" className="back-link">
+            ← Access Requests
+          </Link>
+          <div className="detail-title">
+            <div>
+              <div className="eyebrow">{record.reference?.trim() || record.odooId}</div>
+              <h1>{requestTitle(record)}</h1>
+              <p>{formatDetailSubtitle(record.locationCode, record.windowStart, record.windowEnd)}</p>
+            </div>
+            <div>
+              <button
+                type="button"
+                className="btn"
+                disabled={!canRegisterVisitors}
+                title={canRegisterVisitors ? undefined : "You do not have permission to send invitations."}
+                onClick={openHeaderInvitations}
+              >
+                <RackIcon name="mail" />
+                Send invitation
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={!canRegisterVisitors}
+                title={canRegisterVisitors ? undefined : "You do not have permission to add visitors."}
+                onClick={() => router.push(`/access-requests/batch?request=${record.id}`)}
+              >
+                <RackIcon name="plus" />
+                Add visitor
+              </button>
+            </div>
+          </div>
+          <div className="detail-summary">
+            <div>
+              <span>Request status</span>
+              <Badge badge={status} />
+            </div>
+            <div>
+              <span>Approved visitors</span>
+              <strong>
+                {record.originalVisitorCount} approved / {record.visitorCount} registered
+              </strong>
+            </div>
+            <div>
+              <span>Host</span>
+              <strong>{record.hostLabel?.trim() || "Host not specified"}</strong>
+            </div>
+            <div>
+              <span>Access zone</span>
+              <strong>
+                {record.areasAccessed.length > 0
+                  ? record.areasAccessed.join(" · ")
+                  : "Access zone not specified"}
+              </strong>
+            </div>
+          </div>
+          <div className="tabs" role="tablist" aria-label="Request sections" id={tabListId}>
+            {TABS.map(([id, label], index) => (
+              <button
+                key={id}
+                id={`${tabListId}-${id}`}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                aria-controls={`${tabListId}-${id}-panel`}
+                tabIndex={tab === id ? 0 : -1}
+                className={tab === id ? "active" : undefined}
+                onClick={() => setTab(id)}
+                onKeyDown={(event) => {
+                  const move =
+                    event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : null;
+                  if (move === null && event.key !== "Home" && event.key !== "End") {
+                    return;
+                  }
+                  event.preventDefault();
+                  const next =
+                    event.key === "Home"
+                      ? 0
+                      : event.key === "End"
+                        ? TABS.length - 1
+                        : (index + (move ?? 0) + TABS.length) % TABS.length;
+                  const nextId = TABS[next][0];
+                  setTab(nextId);
+                  document.getElementById(`${tabListId}-${nextId}`)?.focus();
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {tab === "overview" ? (
+            <section
+              className="panel profile-main"
+              role="tabpanel"
+              id={`${tabListId}-overview-panel`}
+              aria-labelledby={`${tabListId}-overview`}
+            >
+              <h2>Request</h2>
+              <div className="info-grid">
                 <div>
-                  <h2>{record.reference || record.odooId}</h2>
-                  <p>{record.companyName || "No organization"}</p>
+                  <span>Request reference</span>
+                  <strong>{record.reference?.trim() || record.odooId}</strong>
                 </div>
-                <PrototypeBadge>{record.sourceStatus || "Imported"}</PrototypeBadge>
-              </div>
-              {canRegisterVisitors ? (
-                <div className="form-actions">
-                  <Link href={`/access-requests/batch?request=${record.id}`} className="primary-btn">
-                    Add visitor
-                  </Link>
+                <div>
+                  <span>Description</span>
+                  <strong>{record.description?.trim() || "Description not specified"}</strong>
                 </div>
-              ) : null}
-              <div className="rc-underline-tabs" role="tablist" aria-label="Request sections">
-                {(
-                  [
-                    ["overview", "Overview"],
-                    ["visitors", "Visitors"],
-                    ["cards", "Access cards"],
-                    ["activity", "Activity"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={detailTab === id}
-                    className={detailTab === id ? "is-active" : undefined}
-                    onClick={() => setDetailTab(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
+                <div>
+                  <span>Company</span>
+                  <strong>{record.companyName?.trim() || "Company not specified"}</strong>
+                </div>
+                <div>
+                  <span>Host</span>
+                  <strong>{record.hostLabel?.trim() || "Host not specified"}</strong>
+                </div>
+                <div>
+                  <span>Approved window</span>
+                  <strong>{formatRequestWindow(record.windowStart, record.windowEnd)}</strong>
+                </div>
+                <div>
+                  <span>Areas accessed</span>
+                  <strong>
+                    {record.areasAccessed.length > 0
+                      ? record.areasAccessed.join(" · ")
+                      : "Access zone not specified"}
+                  </strong>
+                </div>
+                <div>
+                  <span>Purpose of access</span>
+                  <strong>{record.purpose?.trim() || "Purpose not specified"}</strong>
+                </div>
+                <div>
+                  <span>Request approval status</span>
+                  <strong>{approvalLabel(record)}</strong>
+                </div>
+                <div>
+                  <span>Visitors</span>
+                  <strong>
+                    {record.originalVisitorCount} approved / {record.visitorCount} registered
+                  </strong>
+                </div>
               </div>
-              {detailTab === "overview" ? (
-              <div className="info-list">
-                {[
-                  ["COMPANY", record.companyName || "—"],
-                  ["HOST", record.hostLabel || "—"],
-                  ["VISIT DATE", formatAccessWindow(record.windowStart, record.windowEnd) ?? "—"],
-                  ["LOCATION", record.locationCode || "—"],
-                  [
-                    "VISITORS",
-                    `${record.originalVisitorCount} / ${record.visitorCount}`,
-                  ],
-                  ["PURPOSE", record.purpose || "—"],
-                  ["REQUESTED BY", record.requestedBy || "—"],
-                  ["APPROVED BY", approvedBy],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <small>{label}</small>
-                    <strong>{value}</strong>
-                  </div>
-                ))}
-              </div>
-              ) : null}
             </section>
-
-            {detailTab === "visitors" ? (
-            <section className="panel">
-              <div className="panel-header">
+          ) : null}
+          {tab === "visitors" ? (
+            <section
+              className="panel table-panel"
+              role="tabpanel"
+              id={`${tabListId}-visitors-panel`}
+              aria-labelledby={`${tabListId}-visitors`}
+            >
+              <div className="panel-head pad">
                 <div>
-                  <h2>Visitors</h2>
-                  <p>People named on this request</p>
+                  <h2>Registered visitors</h2>
+                  <p>Compliance and arrival status for this request</p>
                 </div>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!canRegisterVisitors}
+                  title={canRegisterVisitors ? undefined : "You do not have permission to add visitors."}
+                  onClick={() => router.push(`/access-requests/batch?request=${record.id}`)}
+                >
+                  <RackIcon name="plus" />
+                  Add visitor
+                </button>
               </div>
-              {linkNotice ? (
-                <p className="notice" role="status">
-                  {linkNotice}
-                </p>
-              ) : null}
               {record.visitors.length === 0 ? (
-                <p className="empty">This request has no imported visitors.</p>
+                <p className="empty">This request has no visitors.</p>
               ) : (
-                <div className="visitor-party">
-                  {record.visitors.map((visitor) => (
-                    <article key={visitor.id} className="visitor-card">
-                      <div className="visitor-card-head">
-                        <div>
-                          <h3>{visitor.name}</h3>
-                          <p>
-                            {[visitor.company, visitor.email, visitor.phone]
-                              .filter(Boolean)
-                              .join(" · ") || "No contact details"}
-                          </p>
-                          {visitor.addedLocally ? (
-                            <span className="source-note">Added in Rack Centre</span>
-                          ) : null}
-                        </div>
-                        <PrototypeBadge>{visitStatusLabel(visitor.visitStatus)}</PrototypeBadge>
-                      </div>
-                      <dl className="visitor-meta">
-                        <div>
-                          <dt>Access window</dt>
-                          <dd>{formatAccessWindow(visitor.windowStart, visitor.windowEnd) ?? "—"}</dd>
-                        </div>
-                        <div>
-                          <dt>Arrival</dt>
-                          <dd>
-                            {visitor.arrivalState === "unset"
-                              ? "—"
-                              : visitor.arrivalState === "allowed"
-                                ? "Within window"
-                                : visitor.arrivalMessage ?? "Outside window"}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Pre-check-in</dt>
-                          <dd>
-                            {visitor.preCheckInStatus === "IN_PROGRESS"
-                              ? `${preCheckLabel(visitor.preCheckInStatus)} · ${visitor.preCheckInPercent}%`
-                              : preCheckLabel(visitor.preCheckInStatus)}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Invitation</dt>
-                          <dd>
-                            {invitationLabel(visitor.invitationEmailStatus)}
-                            {visitor.invitationLastSentAt
-                              ? ` · ${formatWhen(visitor.invitationLastSentAt)}`
-                              : ""}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Identity</dt>
-                          <dd>{visitor.identityStatus}</dd>
-                        </div>
-                        <div>
-                          <dt>QR</dt>
-                          <dd>{visitor.qrAvailable ? "Ready" : "Not available"}</dd>
-                        </div>
-                      </dl>
-                      <p className="source-note">
-                        Source arrival: {odooCheckInLabel(visitor.checkInStatus, visitor.checkInKnown)}
-                      </p>
-                      <div className="visitor-actions">
-                        {visitor.visitId ? (
-                          <Link href={`/visits?visit=${visitor.visitId}`} className="outline-btn">
-                            Open visit
-                          </Link>
-                        ) : null}
-                        <Link
-                          href={`/visitors?q=${encodeURIComponent(visitor.name)}`}
-                          className="outline-btn"
-                        >
-                          Profile
-                        </Link>
-                        {canRegisterVisitors ? (
-                        <button
-                          type="button"
-                          className="outline-btn"
-                          disabled={linkBusy === visitor.id}
-                          onClick={() => {
-                            if (!requestId) {
-                              return;
-                            }
-                            const canResend =
-                              visitor.preCheckInStatus === "IN_PROGRESS" ||
-                              visitor.preCheckInStatus === "COMPLETED";
-                            setLinkBusy(visitor.id);
-                            setLinkNotice(null);
-                            const action = canResend
-                              ? resendPreCheckInInvitation(requestId, visitor.id)
-                              : issuePreCheckInLink(requestId, visitor.id);
-                            void action
-                              .then((issued) => {
-                                setLinkNotice(invitationResult(visitor.email, issued.email));
-                                return load();
-                              })
-                              .catch((err: unknown) => {
-                                setLinkNotice(
-                                  err instanceof ApiError
-                                    ? err.message
-                                    : "The invitation email could not be sent.",
-                                );
-                              })
-                              .finally(() => setLinkBusy(null));
-                          }}
-                        >
-                          {visitor.preCheckInStatus === "IN_PROGRESS" ||
-                          visitor.preCheckInStatus === "COMPLETED"
-                            ? "Resend invitation"
-                            : "Send invitation"}
-                        </button>
-                        ) : null}
-                        {canRegisterVisitors &&
-                        (visitor.preCheckInStatus === "IN_PROGRESS" ||
-                        visitor.preCheckInStatus === "COMPLETED") ? (
-                          <button
-                            type="button"
-                            className="outline-btn"
-                            disabled={linkBusy === visitor.id}
-                            onClick={() => {
-                              if (!requestId) {
-                                return;
-                              }
-                              setLinkBusy(visitor.id);
-                              void revokePreCheckInLink(requestId, visitor.id)
-                                .then(() => {
-                                  setLinkNotice("This invitation link has been revoked.");
-                                  return load();
-                                })
-                                .catch((err: unknown) => {
-                                  setLinkNotice(
-                                    err instanceof ApiError
-                                      ? err.message
-                                      : "Could not revoke the invitation link.",
-                                  );
-                                })
-                                .finally(() => setLinkBusy(null));
-                            }}
-                          >
-                            Revoke
-                          </button>
-                        ) : null}
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
-            ) : null}
-
-            {detailTab === "cards" ? (
-            <section className="panel">
-              <div className="panel-header">
-                <div>
-                  <h2>Access cards</h2>
-                  <p>Cards issued for this request</p>
-                </div>
-              </div>
-              {record.cards.length === 0 ? (
-                <p className="empty">No card number was issued for this request.</p>
-              ) : (
-                <div className="table-wrap table-fit">
+                <div className="table-scroll">
                   <table>
                     <thead>
                       <tr>
-                        <th>CARD NUMBER</th>
-                        <th>STATUS</th>
-                        <th>VALID FROM</th>
-                        <th>VALID UNTIL</th>
+                        <th>Visitor</th>
+                        <th>Pre-check-in</th>
+                        <th>Identity</th>
+                        <th>HSE</th>
+                        <th>Check-in</th>
+                        <th>Invitation</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {record.visitors.map((visitor) => (
+
+                          <tr
+                            key={visitor.id}
+                            tabIndex={0}
+                            onClick={() =>
+                              router.push(`/visitors/${visitor.visitorId}`)
+                            }
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                router.push(`/visitors/${visitor.visitorId}`);
+                              }
+                            }}
+                          >
+                            <td>
+                              <div className="person">
+                                <span className="avatar sm">
+                                  {visitor.photoUrl ? (
+                                    <img src={visitor.photoUrl} alt="" />
+                                  ) : (
+                                    initials(visitor.name)
+                                  )}
+                                </span>
+                                <div>
+                                  <strong>{visitor.name}</strong>
+                                  <small>{visitor.company?.trim() || "Company not specified"}</small>
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <Badge badge={preCheckCompliance(visitor.preCheckInStatus)} />
+                            </td>
+                            <td>
+                              <Badge badge={identityCompliance(visitor.identityStatus)} />
+                            </td>
+                            <td>
+                              <Badge badge={hseBadge(visitor.hseStatus)} />
+                            </td>
+                            <td>
+                              <Badge
+                                badge={checkInCompliance({
+                                  visitStatus: visitor.visitStatus,
+                                  checkInStatus: visitor.checkInStatus,
+                                })}
+                              />
+                            </td>
+                            <td>
+                              <Badge
+                                badge={invitationCompliance({
+                                  invitationEmailStatus: visitor.invitationEmailStatus,
+                                  preCheckInStatus: visitor.preCheckInStatus,
+                                })}
+                              />
+                            </td>
+                            <td data-row-menu="" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+                              {visitor.visitId ? (
+                                <button
+                                  type="button"
+                                  className="text-action"
+                                  onClick={() => router.push(`/visits/${visitor.visitId}`)}
+                                >
+                                  Visit
+                                </button>
+                              ) : null}
+                              <button
+                                type="button"
+                                className="more"
+                                aria-label={`Actions for ${visitor.name}`}
+                                aria-haspopup="menu"
+                                aria-expanded={menuFor === visitor.id}
+                                onClick={(event) => {
+                                  const rect = event.currentTarget.getBoundingClientRect();
+                                  setMenuBox({ top: rect.bottom + 4, left: Math.max(8, rect.right - 196) });
+                                  setMenuFor((current) => (current === visitor.id ? null : visitor.id));
+                                }}
+                              >
+                                •••
+                              </button>
+                            </td>
+                          </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          ) : null}
+          {tab === "cards" ? (
+            <section
+              className="panel table-panel"
+              role="tabpanel"
+              id={`${tabListId}-cards-panel`}
+              aria-labelledby={`${tabListId}-cards`}
+            >
+              <div className="panel-head pad">
+                <div>
+                  <h2>Access cards</h2>
+                  <p>Cards recorded for this request</p>
+                </div>
+              </div>
+              {record.cards.length === 0 ? (
+                <p className="empty">No access card is assigned to this request.</p>
+              ) : (
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Visitor</th>
+                        <th>Card number</th>
+                        <th>Card status</th>
+                        <th>Valid from</th>
+                        <th>Valid until</th>
                       </tr>
                     </thead>
                     <tbody>
                       {record.cards.map((card) => (
                         <tr key={card.id}>
+                          <td>{visitorNames.get(card.visitorId) || "Visitor not specified"}</td>
+                          <td>{card.cardNumber}</td>
                           <td>
-                            <strong>{card.cardNumber}</strong>
+                            <Badge badge={cardStatus(card.status)} />
                           </td>
-                          <td>
-                            <PrototypeBadge>{card.status}</PrototypeBadge>
-                          </td>
-                          <td>{formatWhen(card.validFrom)}</td>
-                          <td>{formatWhen(card.validTo)}</td>
+                          <td>{formatLagosStamp(card.validFrom)}</td>
+                          <td>{formatLagosStamp(card.validTo)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -435,55 +554,103 @@ export function AccessRequestDetailPage() {
                 </div>
               )}
             </section>
-            ) : null}
-
-          {detailTab === "activity" ? (
-          <section className="panel content-card">
-            <h2>Import</h2>
-            <p>
-              Last import for this request. Workspace sync history is in{" "}
-              <Link href="/integrations">Integrations</Link>.
-            </p>
-            <div className="info-list">
-              <div>
-                <small>STATUS</small>
-                <strong>
-                  <PrototypeBadge>
-                    {formatSyncStatus(record.syncStatus)}
-                  </PrototypeBadge>
-                </strong>
-              </div>
-              <div>
-                <small>LAST SYNC</small>
-                <strong>{formatWhen(record.lastSyncAt)}</strong>
-              </div>
-              <div>
-                <small>IMPORTED</small>
-                <strong>{formatWhen(record.createdAt)}</strong>
-              </div>
-            </div>
-            {record.importRuns.length === 0 ? (
-              <p className="empty">This request is not linked to a sync run.</p>
-            ) : (
-              <ul className="import-runs">
-                {record.importRuns.map((run) => (
-                  <li key={run.id}>
-                    <PrototypeBadge>
-                      {run.status.charAt(0) + run.status.slice(1).toLowerCase()}
-                    </PrototypeBadge>
-                    <span>
-                      {run.trigger.charAt(0) + run.trigger.slice(1).toLowerCase()} ·{" "}
-                      {formatWhen(run.startedAt)}
-                      {run.finishedAt ? ` – ${formatWhen(run.finishedAt)}` : ""}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
           ) : null}
-        </div>
+          {tab === "activity" ? (
+            <section
+              className="panel profile-main"
+              role="tabpanel"
+              id={`${tabListId}-activity-panel`}
+              aria-labelledby={`${tabListId}-activity`}
+            >
+              <h2>Activity</h2>
+              {activityLoading ? <p className="empty">Loading activity…</p> : null}
+              {activityError ? (
+                <p className="notice alert" role="alert">
+                  {activityError}
+                </p>
+              ) : null}
+              {!activityLoading && !activityError && activity.length === 0 && record.importRuns.length === 0 ? (
+                <p className="empty">No activity has been recorded for this request.</p>
+              ) : null}
+              <div className="activity-list">
+                {record.importRuns.map((run) => (
+                  <div className="activity" key={run.id}>
+                    <span className="avatar sm">OD</span>
+                    <div>
+                      <strong>Request synchronized</strong>
+                      <span>
+                        Odoo · {run.trigger.charAt(0).toUpperCase() + run.trigger.slice(1).toLowerCase()} ·{" "}
+                        {run.status.charAt(0).toUpperCase() + run.status.slice(1).toLowerCase()}
+                      </span>
+                    </div>
+                    <time>{formatLagosStamp(run.finishedAt ?? run.startedAt)}</time>
+                  </div>
+                ))}
+                {activity.map((entry) => (
+                  <div className="activity" key={entry.id}>
+                    <span className="avatar sm">{initials(entry.actorName || entry.eventLabel)}</span>
+                    <div>
+                      <strong>{entry.eventLabel}</strong>
+                      <span>
+                        {entry.actorName}
+                        {entry.visitorName ? ` · ${entry.visitorName}` : ""} · {entry.status}
+                      </span>
+                    </div>
+                    <time>{formatLagosStamp(entry.occurredAt)}</time>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+          {menuFor && menuBox ? (
+            <div className="row-menu" data-row-menu="" role="menu" style={{ top: menuBox.top, left: menuBox.left }}>
+              {(() => {
+                const visitor = record.visitors.find((item) => item.id === menuFor);
+                if (!visitor) {
+                  return null;
+                }
+                const actions = canRegisterVisitors ? invitationMenuActions(visitor) : [];
+                if (actions.length === 0) {
+                  return (
+                    <p>
+                      {canRegisterVisitors
+                        ? "No invitation can be sent for this visit."
+                        : "You do not have permission to manage invitations."}
+                    </p>
+                  );
+                }
+                return actions.map((action) => (
+                  <button
+                    key={action}
+                    type="button"
+                    role="menuitem"
+                    className={action === "revoke" ? "danger" : undefined}
+                    onClick={() => openVisitorAction(visitor, action)}
+                  >
+                    {invitationActionLabel(action)}
+                  </button>
+                ));
+              })()}
+            </div>
+          ) : null}
+          {dialog && requestId ? (
+            <InvitationDialogs
+              requestId={requestId}
+              visitors={record.visitors}
+              dialog={dialog}
+              onClose={() => setDialog(null)}
+              onReload={load}
+              onContactsSaved={(followUp, visitorId) => {
+                if (followUp === "send-new" && visitorId) {
+                  setDialog({ type: "send-new", visitorId });
+                  return;
+                }
+                setDialog(followUp === "send" ? { type: "send", selectedIds: "eligible" } : null);
+              }}
+            />
+          ) : null}
+        </>
       ) : null}
-    </>
+    </div>
   );
 }

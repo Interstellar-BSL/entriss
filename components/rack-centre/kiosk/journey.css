@@ -1,0 +1,185 @@
+/* Rack Centre kiosk journey helpers on top of the Figma Make stylesheet.
+   Do not invent a vertical rail. Progress stays horizontal via .kiosk-progress. */
+
+[data-product="rack-centre"] .kiosk-progress .done {
+  color: var(--blue);
+}
+
+[data-product="rack-centre"] .kiosk-progress .done span {
+  color: white;
+  background: var(--blue);
+}
+
+[data-product="rack-centre"] .kiosk-progress .blocked {
+  color: var(--red);
+}
+
+[data-product="rack-centre"] .kiosk-progress .blocked span {
+  color: white;
+  background: var(--red);
+}
+
+[data-product="rack-centre"] .kiosk-status-grid i.tone-warning {
+  color: #9b5e18;
+  background: #fff1d6;
+}
+
+[data-product="rack-centre"] .kiosk-status-grid i.tone-danger {
+  color: white;
+  background: var(--red);
+}
+
+[data-product="rack-centre"] .scanner .kiosk-scan-camera {
+  width: 100%;
+  height: 100%;
+  min-height: 500px;
+  border-radius: 15px;
+  overflow: hidden;
+}
+
+[data-product="rack-centre"] .scanner .kiosk-scan-camera > div,
+[data-product="rack-centre"] .scanner .kiosk-scan-camera video {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 500px;
+  object-fit: cover;
+  border-radius: 15px;
+}
+
+[data-product="rack-centre"] .scanner-copy .kiosk-find-fields {
+  display: grid;
+  gap: 14px;
+  margin: 8px 0 4px;
+}
+
+[data-product="rack-centre"] .scanner-copy .kiosk-find-fields label {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  color: #53657b;
+  font-weight: 600;
+}
+
+[data-product="rack-centre"] .scanner-copy .kiosk-find-fields input {
+  min-height: 56px;
+  font-size: 16px;
+  border: 1px solid #cfdae7;
+  border-radius: 9px;
+  padding: 11px 12px;
+  background: #fff;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+[data-product="rack-centre"] .scanner-copy .kiosk-find-fields input:focus {
+  outline: 2px solid rgba(15, 99, 215, 0.25);
+  border-color: var(--blue);
+}
+
+[data-product="rack-centre"] .kiosk-find-error,
+[data-product="rack-centre"] .kiosk-find-note {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+[data-product="rack-centre"] .kiosk-find-error {
+  color: #8d2d2d;
+  background: #fff1f1;
+  border: 1px solid #f0c9c9;
+}
+
+[data-product="rack-centre"] .kiosk-find-note {
+  color: #6a4b12;
+  background: #fff7e8;
+  border: 1px solid #f1dbb3;
+}
+
+[data-product="rack-centre"] .kiosk-find-results {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+[data-product="rack-centre"] .kiosk-find-result {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 16px 18px;
+  text-align: left;
+  background: #fff;
+  border: 1px solid #dce5ee;
+  border-radius: 12px;
+}
+
+[data-product="rack-centre"] .kiosk-find-result strong {
+  font-family: Manrope, sans-serif;
+  font-size: 16px;
+}
+
+[data-product="rack-centre"] .kiosk-find-result span {
+  color: #718096;
+  font-size: 13px;
+}
+
+[data-product="rack-centre"] .kiosk-find-visual {
+  min-height: 500px;
+  background: #071c35;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  color: white;
+  align-content: center;
+  gap: 18px;
+  text-align: center;
+  padding: 28px;
+}
+
+[data-product="rack-centre"] .kiosk-find-visual .scan-frame {
+  color: #8aa2ba;
+}
+
+[data-product="rack-centre"] .kiosk-find-visual > span {
+  color: #cde1ff;
+  font-size: 14px;
+  max-width: 260px;
+  line-height: 1.45;
+}
+
+[data-product="rack-centre"] .kiosk-confirm .kiosk-assist,
+[data-product="rack-centre"] .scanner-layout .kiosk-assist {
+  width: 100%;
+  margin-top: 22px;
+}
+
+@media (min-width: 900px) {
+  [data-product="rack-centre"] .scanner-copy .kiosk-find-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  [data-product="rack-centre"] .scanner .kiosk-scan-camera,
+  [data-product="rack-centre"] .scanner .kiosk-scan-camera > div,
+  [data-product="rack-centre"] .scanner .kiosk-scan-camera video,
+  [data-product="rack-centre"] .kiosk-find-visual {
+    min-height: 320px;
+  }
+
+  [data-product="rack-centre"] .kiosk-buttons {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  [data-product="rack-centre"] .kiosk-buttons .kiosk-btn {
+    width: 100%;
+    margin-right: 0;
+  }
+
+  [data-product="rack-centre"] .kiosk-progress {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+}

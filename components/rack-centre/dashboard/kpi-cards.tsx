@@ -1,33 +1,29 @@
-import { Clock3, FileText, LogOut, UserCheck, type LucideIcon } from "lucide-react";
-
+import { RackIcon } from "@/components/rack-centre/shell/icon";
 import type { CommandCentreKpi } from "@/lib/rack-centre/command-centre-data";
 
-const ACCENTS: Record<string, { icon: LucideIcon; accent: string }> = {
-  "Active Requests": { icon: FileText, accent: "" },
-  "Visitors Onsite": { icon: UserCheck, accent: "teal" },
-  "Pending Pre-Check-In": { icon: Clock3, accent: "purple" },
-  "Pending Check-Out": { icon: LogOut, accent: "orange" },
+const TONES: Record<string, { tone: string; icon: string }> = {
+  "Active Requests": { tone: "blue", icon: "file" },
+  "Visitors Onsite": { tone: "green", icon: "users" },
+  "Pending Pre-Check-In": { tone: "amber", icon: "history" },
+  "Pending Check-Out": { tone: "red", icon: "logout" },
 };
 
 export function CommandCentreKpiCards({ kpis }: { kpis: CommandCentreKpi[] }) {
   return (
-    <div className="metrics">
+    <div className="metrics-grid">
       {kpis.map((kpi) => {
-        const accent = ACCENTS[kpi.label] ?? ACCENTS["Active access requests"];
-        const Icon = accent.icon;
+        const tone = TONES[kpi.label] ?? TONES["Active Requests"];
         return (
-          <article className="metric-card" key={kpi.label}>
-            <div className="metric-top">
+          <div className="metric" key={kpi.label}>
+            <div className={`metric-icon ${tone.tone === "blue" ? "" : tone.tone}`.trim()}>
+              <RackIcon name={tone.icon} />
+            </div>
+            <div>
               <span>{kpi.label}</span>
-              <span className={`metric-icon ${accent.accent}`.trim()}>
-                <Icon size={18} aria-hidden />
-              </span>
+              <strong>{kpi.value === null ? "—" : kpi.value}</strong>
+              <small>{kpi.note}</small>
             </div>
-            <div className="metric-value">{kpi.value === null ? "—" : kpi.value}</div>
-            <div className="metric-foot">
-              <span>{kpi.note}</span>
-            </div>
-          </article>
+          </div>
         );
       })}
     </div>

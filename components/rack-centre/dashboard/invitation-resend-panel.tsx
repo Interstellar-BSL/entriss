@@ -94,7 +94,9 @@ export function InvitationResendPanel({
                       onClick={() => {
                         setBusy(row.preCheckInId);
                         setNotice(null);
-                        void resendPreCheckInInvitation(row.requestId, row.requestVisitorId)
+                        void resendPreCheckInInvitation(row.requestId, row.requestVisitorId, {
+                          acknowledgeReplacement: true,
+                        })
                           .then((result) => {
                             setRows((current) =>
                               current.map((item) =>

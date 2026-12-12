@@ -394,18 +394,13 @@ export function PreCheckInExperience({ token }: { token: string }) {
 
   return (
     <PreCheckInShell>
-      <div className="page-heading">
-        <div>
-          <h1>Remote pre-check-in</h1>
-          <p>Complete registration, details, identity, safety, and review before you arrive.</p>
-        </div>
-      </div>
-
       {!ready ? <p className="empty">Loading your invitation…</p> : null}
 
       {ready ? (
-        <div className="page-grid">
-          <section className="panel content-card">
+        <>
+          <PreCheckInStepper step={draft.step} submitted={draft.submitted} />
+          <main className="portal-main">
+          <section className="portal-card">
             {draft.submitted ? (
               <div className="success-state">
                 <CheckCircle2 size={38} aria-hidden />
@@ -722,8 +717,8 @@ export function PreCheckInExperience({ token }: { token: string }) {
               </>
             )}
           </section>
-          <PreCheckInStepper step={draft.step} submitted={draft.submitted} />
-        </div>
+          </main>
+        </>
       ) : null}
     </PreCheckInShell>
   );

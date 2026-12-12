@@ -1,34 +1,8 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 
-import { PrototypeBadge } from "@/components/rack-centre/visual";
-import { ACCESS_WINDOW_TIME_ZONE } from "@/lib/rack-centre/access-window";
+import { RackIcon } from "@/components/rack-centre/shell/icon";
+import { requestWindowStatus } from "@/lib/rack-centre/request-window-status";
 import type { AccessRequestSummary } from "@/lib/services/access-request.service";
-
-const windowStamp = new Intl.DateTimeFormat("en-GB", {
-  timeZone: ACCESS_WINDOW_TIME_ZONE,
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-function compactWindow(start: string | null, end: string | null) {
-  const format = (value: string | null) => {
-    if (!value) {
-      return null;
-    }
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? null : windowStamp.format(date);
-  };
-  const startLabel = format(start);
-  const endLabel = format(end);
-  if (startLabel && endLabel) {
-    return `${startLabel} – ${endLabel}`;
-  }
-  return startLabel ?? endLabel ?? "—";
-}
 
 export function AccessRequestsWidget({
   requests,
@@ -39,14 +13,13 @@ export function AccessRequestsWidget({
 }) {
   return (
     <section className="panel">
-      <div className="panel-header">
+      <div className="panel-head">
         <div>
-          <h2>Active requests</h2>
-          <p>Up to five, ending soonest</p>
+          <h2>Active Access Requests</h2>
+          <p>Approved visitor windows in progress</p>
         </div>
-        <Link href="/access-requests" className="text-action">
-          View all
-          <ArrowRight size={14} aria-hidden />
+        <Link href="/access-requests" className="text-btn">
+          View all <RackIcon name="arrow" />
         </Link>
       </div>
       {note ? (
@@ -54,33 +27,34 @@ export function AccessRequestsWidget({
       ) : requests.length === 0 ? (
         <p className="empty">No requests are inside their access window.</p>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>REFERENCE</th>
-                <th>VISITORS</th>
-                <th>ACCESS WINDOW</th>
-                <th>STATUS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {requests.map((request) => (
-                <tr key={request.id}>
-                  <td>
-                    <Link href={`/access-requests/${request.id}`}>
-                      <strong>{request.reference || request.odooId}</strong>
-                    </Link>
-                  </td>
-                  <td>{request.visitorCount}</td>
-                  <td>{compactWindow(request.windowStart, request.windowEnd)}</td>
-                  <td>
-                    <PrototypeBadge>{request.sourceStatus || "Approved"}</PrototypeBadge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="request-list">
+          {requests.map((request) => {
+            const status = requestWindowStatus(request);
+            const reference = request.reference?.trim() || request.odooId;
+            const location = request.locationCode?.trim() || "Location not specified";
+            return (
+              <Link className="request-row" href={`/access-requests/${request.id}`} key={request.id}>
+                <span className="ref-icon">
+                  <RackIcon name="file" />
+                </span>
+                <span>
+                  <strong>{request.companyName?.trim() || "Company not specified"}</strong>
+                  <small>
+                    {reference} · {location}
+                  </small>
+                </span>
+                <span className="row-end">
+                  <span className={`status ${status.tone}`.trim()}>
+                    <i />
+                    {status.label}
+                  </span>
+                  <small>
+                    {request.originalVisitorCount} / {request.visitorCount} visitors
+                  </small>
+                </span>
+              </Link>
+            );
+          })}
         </div>
       )}
     </section>

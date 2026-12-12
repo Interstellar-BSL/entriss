@@ -1,0 +1,281 @@
+[data-product="rack-centre"] .batch-page .form-layout,
+[data-product="rack-centre"] .batch-page .form-card,
+[data-product="rack-centre"] .batch-page .context-card,
+[data-product="rack-centre"] .batch-page .field-grid {
+  min-width: 0;
+}
+
+[data-product="rack-centre"] .batch-page .context-card dd,
+[data-product="rack-centre"] .batch-page .context-card p {
+  overflow-wrap: anywhere;
+}
+
+[data-product="rack-centre"] .batch-page .request-select-field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+[data-product="rack-centre"] .batch-page .request-select-field > label {
+  color: #435168;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+[data-product="rack-centre"] .batch-page .request-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  border: 1px solid #cfdae7;
+  border-radius: 9px;
+  background: #fff;
+  padding: 11px 12px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-product="rack-centre"] .batch-page .request-select span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-product="rack-centre"] .batch-page .request-select .is-placeholder {
+  color: #788699;
+}
+
+[data-product="rack-centre"] .batch-page .request-select svg {
+  flex: none;
+  color: #718096;
+  transform: rotate(90deg);
+}
+
+[data-product="rack-centre"] .batch-page .request-select:focus,
+[data-product="rack-centre"] .batch-page .request-menu input:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(18, 100, 216, 0.1);
+  outline: none;
+}
+
+[data-product="rack-centre"] .batch-page .request-select[aria-invalid="true"],
+[data-product="rack-centre"] .batch-page input[aria-invalid="true"],
+[data-product="rack-centre"] .batch-page textarea[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+[data-product="rack-centre"] .batch-page .request-menu {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  overflow: auto;
+  background: #fff;
+  border: 1px solid #cfdae7;
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+}
+
+[data-product="rack-centre"] .batch-page .request-menu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-product="rack-centre"] .batch-page .request-menu li button {
+  width: 100%;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  padding: 8px 10px;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-product="rack-centre"] .batch-page .request-menu li button[aria-selected="true"],
+[data-product="rack-centre"] .batch-page .request-menu li button.is-active,
+[data-product="rack-centre"] .batch-page .request-menu li button:hover {
+  background: #f6f9fd;
+}
+
+[data-product="rack-centre"] .batch-page .request-menu li button:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+[data-product="rack-centre"] .batch-page .request-menu-note {
+  margin: 0;
+  color: #6f7e91;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+[data-product="rack-centre"] .batch-page .request-menu-note .btn,
+[data-product="rack-centre"] .batch-page .request-menu-more {
+  width: 100%;
+  margin-top: 8px;
+}
+
+[data-product="rack-centre"] .batch-page .field-grid > label,
+[data-product="rack-centre"] .batch-page input,
+[data-product="rack-centre"] .batch-page textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+
+[data-product="rack-centre"] .batch-page .field-error {
+  margin: 0;
+  color: var(--red);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+[data-product="rack-centre"] .batch-page .checkbox {
+  gap: 10px;
+  line-height: 1.45;
+}
+
+[data-product="rack-centre"] .batch-page .checkbox input {
+  flex: none;
+  margin-top: 2px;
+}
+
+[data-product="rack-centre"] .batch-page .context-empty {
+  margin-top: 16px;
+}
+
+[data-product="rack-centre"] .batch-page .review-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(4, 18, 36, 0.45);
+}
+
+[data-product="rack-centre"] .batch-page .review-dialog {
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 20px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+[data-product="rack-centre"] .batch-page .review-dialog h2 {
+  margin: 0 0 12px;
+  color: #182a43;
+  font-size: 16px;
+}
+
+[data-product="rack-centre"] .batch-page .review-dialog > p {
+  margin: 0 0 14px;
+  color: #5d6d82;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+[data-product="rack-centre"] .batch-page .review-facts {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+[data-product="rack-centre"] .batch-page .review-facts div {
+  display: grid;
+  gap: 2px;
+}
+
+[data-product="rack-centre"] .batch-page .review-facts dt {
+  color: #79879a;
+  font-size: 11px;
+}
+
+[data-product="rack-centre"] .batch-page .review-facts dd {
+  margin: 0;
+  color: #182a43;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+[data-product="rack-centre"] .batch-page .review-actions,
+[data-product="rack-centre"] .batch-page .success-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+[data-product="rack-centre"] .batch-page .success-actions {
+  justify-content: center;
+}
+
+[data-product="rack-centre"] .batch-page .btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+@media (max-width: 1180px) {
+  [data-product="rack-centre"] .batch-page .form-layout {
+    display: flex;
+    flex-direction: column;
+  }
+
+  [data-product="rack-centre"] .batch-page .form-card,
+  [data-product="rack-centre"] .batch-page .context-card {
+    position: static;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  [data-product="rack-centre"] .batch-page .context-card {
+    order: -1;
+  }
+}
+
+@media (max-width: 760px) {
+  [data-product="rack-centre"] .batch-page .form-card,
+  [data-product="rack-centre"] .batch-page .context-card {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  [data-product="rack-centre"] .batch-page .field-grid {
+    grid-template-columns: 1fr;
+  }
+
+  [data-product="rack-centre"] .batch-page .form-actions,
+  [data-product="rack-centre"] .batch-page .review-actions,
+  [data-product="rack-centre"] .batch-page .success-actions {
+    flex-direction: column;
+  }
+
+  [data-product="rack-centre"] .batch-page .form-actions .btn,
+  [data-product="rack-centre"] .batch-page .review-actions .btn,
+  [data-product="rack-centre"] .batch-page .success-actions .btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 430px) {
+  [data-product="rack-centre"] .batch-page .approved-box {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+}

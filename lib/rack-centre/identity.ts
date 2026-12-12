@@ -60,6 +60,24 @@ export function identityAllowsQr(input: {
   return input.status === "VERIFIED";
 }
 
+export const IDENTITY_CHECK_IN_MESSAGE =
+  "Identity verification must be completed before check-in.";
+
+/** Matches reception/kiosk gates: Failed and Manual review always block; required needs Verified. */
+export function identityAllowsCheckIn(input: {
+  required: boolean;
+  status: IdentityVerificationStatus | null | undefined;
+}) {
+  const status = input.status ?? "NOT_STARTED";
+  if (status === "FAILED" || status === "MANUAL_REVIEW") {
+    return false;
+  }
+  if (!input.required) {
+    return true;
+  }
+  return status === "VERIFIED";
+}
+
 /** Eleven digits only. The value is used for the provider call and then discarded. */
 export function isNinShape(value: string) {
   return /^\d{11}$/.test(value);

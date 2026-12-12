@@ -4,6 +4,7 @@ import {
   issuePreCheckInInvitation,
   resendPreCheckInInvitation,
   revokePreCheckInInvitation,
+  sendNewPreCheckInInvitation,
 } from "@/lib/rack-centre/precheckin.service";
 
 export const POST = withTenantParams<{ requestId: string }>(
@@ -11,6 +12,7 @@ export const POST = withTenantParams<{ requestId: string }>(
     const body = (await request.json().catch(() => null)) as {
       requestVisitorId?: string;
       intent?: string;
+      acknowledgeReplacement?: boolean;
     } | null;
     const requestVisitorId = body?.requestVisitorId?.trim() ?? "";
     if (!requestVisitorId) {
@@ -23,10 +25,20 @@ export const POST = withTenantParams<{ requestId: string }>(
     }
 
     if (body?.intent === "resend") {
-      const resent = await resendPreCheckInInvitation(ctx, requestId, requestVisitorId);
+      const resent = await resendPreCheckInInvitation(ctx, requestId, requestVisitorId, {
+        acknowledgeReplacement: body.acknowledgeReplacement === true,
+      });
       return success({
         expiresAt: resent.expiresAt.toISOString(),
         email: resent.email,
+      });
+    }
+
+    if (body?.intent === "send-new") {
+      const issued = await sendNewPreCheckInInvitation(ctx, requestId, requestVisitorId);
+      return success({
+        expiresAt: issued.expiresAt.toISOString(),
+        email: issued.email,
       });
     }
 

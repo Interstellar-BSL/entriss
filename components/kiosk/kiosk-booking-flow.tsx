@@ -112,10 +112,12 @@ export function KioskBookingFlow({
   onBack,
   onTryBooking,
   initialQuery = "",
+  intent = "lookup",
 }: {
   onBack: () => void;
   onTryBooking?: () => void;
   initialQuery?: string;
+  intent?: "lookup" | "checkout";
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const dismissTimerRef = useRef<number | null>(null);
@@ -280,7 +282,7 @@ export function KioskBookingFlow({
     setDocuments([]);
     setCaptureError(null);
 
-    if (isVisitAwaitingPreVisitApproval(visit.status)) {
+    if (intent !== "checkout" && isVisitAwaitingPreVisitApproval(visit.status)) {
       setApprovalVisit(visit);
       setPhase("approval-wait");
       return;
@@ -320,6 +322,13 @@ export function KioskBookingFlow({
 
     if (canCheckOutVisit(selectedVisit.status)) {
       setPhase("confirm-checkout");
+      return;
+    }
+
+    if (intent === "checkout") {
+      showErrorResult(
+        "This visit is not checked in, so it cannot be checked out.",
+      );
       return;
     }
 
@@ -572,7 +581,7 @@ export function KioskBookingFlow({
 
   return (
     <KioskFlowFrame
-      title="Find my booking"
+      title={intent === "checkout" ? "Check-Out" : "Find my booking"}
       subtitle={phaseSubtitle(phase)}
       onBack={frameOnBack}
       wide
@@ -755,7 +764,9 @@ export function KioskBookingFlow({
                     Start by entering your details above
                   </p>
                   <p className="mx-auto mt-2 max-w-sm text-sm text-[var(--muted)]">
-                    Select a booking to verify your identity and check in
+                    {intent === "checkout"
+                      ? "Select your visit to verify your identity and check out"
+                      : "Select a booking to verify your identity and check in"}
                   </p>
                 </div>
               ) : null}

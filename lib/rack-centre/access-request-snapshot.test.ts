@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import {
   matchVisitorCheckIns,
+  readRackCentreVisitPurpose,
   readStoredAccessRequestSnapshot,
 } from "./access-request-snapshot";
 
@@ -12,6 +13,7 @@ const snapshot = {
   description: "Quarterly rack maintenance",
   requestedBy: { id: "88", name: "Ada Okafor" },
   approvedBy: null,
+  areasAccessed: ["Data Hall B", "Level 2"],
   visitors: [
     {
       name: "Tunde Bello",
@@ -35,10 +37,45 @@ describe("readStoredAccessRequestSnapshot", () => {
     assert.equal(read?.approvedAutomatically, true);
     assert.equal(read?.visitors[0]?.checkInStatus, "checked_in");
     assert.equal(read?.visitors[1]?.checkInStatus, null);
+    assert.equal(read?.description, "Quarterly rack maintenance");
+    assert.deepEqual(read?.areasAccessed, ["Data Hall B", "Level 2"]);
   });
 
   it("returns null for a missing snapshot", () => {
     assert.equal(readStoredAccessRequestSnapshot(null), null);
+  });
+});
+
+describe("readRackCentreVisitPurpose", () => {
+  it("prefers purpose of access, then reason, then description", () => {
+    assert.equal(
+      readRackCentreVisitPurpose({
+        purposeOfAccess: "Replace a failed power supply",
+        reasonForVisit: "Maintenance",
+        description: "Quarterly rack maintenance",
+      }),
+      "Replace a failed power supply",
+    );
+    assert.equal(
+      readRackCentreVisitPurpose({
+        purposeOfAccess: "  ",
+        reason_for_visit: "Collect a replacement part",
+        description: "Spare collection",
+      }),
+      "Collect a replacement part",
+    );
+    assert.equal(
+      readRackCentreVisitPurpose({ description: "Site survey" }),
+      "Site survey",
+    );
+  });
+
+  it("does not treat a missing purpose as the generated visit label", () => {
+    assert.equal(
+      readRackCentreVisitPurpose({ organization: "Rack Centre Ltd", reference: "REQ0000058014" }),
+      "Purpose not specified",
+    );
+    assert.equal(readRackCentreVisitPurpose(null), "Purpose not specified");
   });
 });
 

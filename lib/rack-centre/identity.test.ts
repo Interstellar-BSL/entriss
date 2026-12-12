@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  identityAllowsCheckIn,
   identityAllowsQr,
   identityAuditMetadata,
   identityStatusLabel,
@@ -126,6 +127,24 @@ describe("identity QR gate", () => {
   it("leaves the QR available when the setting is off", () => {
     assert.equal(identityAllowsQr({ required: false, status: "NOT_STARTED" }), true);
     assert.equal(identityStatusLabel("MANUAL_REVIEW"), "Manual review");
+  });
+});
+
+describe("identity check-in gate", () => {
+  it("always blocks failed and manual-review outcomes", () => {
+    assert.equal(identityAllowsCheckIn({ required: false, status: "FAILED" }), false);
+    assert.equal(identityAllowsCheckIn({ required: false, status: "MANUAL_REVIEW" }), false);
+  });
+
+  it("requires Verified when the organization setting is on", () => {
+    assert.equal(identityAllowsCheckIn({ required: true, status: "NOT_STARTED" }), false);
+    assert.equal(identityAllowsCheckIn({ required: true, status: "PENDING" }), false);
+    assert.equal(identityAllowsCheckIn({ required: true, status: "VERIFIED" }), true);
+  });
+
+  it("allows unfinished identity when the setting is off", () => {
+    assert.equal(identityAllowsCheckIn({ required: false, status: "NOT_STARTED" }), true);
+    assert.equal(identityAllowsCheckIn({ required: false, status: null }), true);
   });
 });
 

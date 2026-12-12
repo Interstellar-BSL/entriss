@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 export function RackCentreScreen({
+  section,
   title,
   description,
   actions,
@@ -15,10 +16,11 @@ export function RackCentreScreen({
 }) {
   return (
     <div className="rc-screen">
-      <div className="page-heading">
+      <div className="page-head">
         <div>
+          {section ? <div className="eyebrow">{section}</div> : null}
           <h1>{title}</h1>
-          {description ? <p>{description}</p> : null}
+          {description ? <p className="page-desc">{description}</p> : null}
         </div>
         {actions ? <div className="heading-actions">{actions}</div> : null}
       </div>

@@ -73,42 +73,39 @@ export function SettingsPage() {
     }> = [
       { id: "account", label: "Account", hint: "Sign-in and security", visible: true },
       { id: "organization", label: "Organization", hint: "Workspace name and details", visible: true },
-      { id: "people", label: "People", hint: "Who can use this workspace", visible: canManageTeam },
+      { id: "people", label: "Users", hint: "Who can use this workspace", visible: canManageTeam },
       { id: "locations", label: "Locations", hint: "Sites used for visits", visible: canManageBranches },
       {
         id: "arrival",
-        label: "Arrival requirements",
+        label: "HSE",
         hint: "Induction and identity before entry",
         visible: true,
       },
-      { id: "system", label: "System", hint: "Feature flags", visible: canManageFlags },
+      { id: "system", label: "Security", hint: "Feature flags", visible: canManageFlags },
     ];
     return (
       <RackCentreScreen
-        section="Settings"
+        section="Administration"
         title="Settings"
-        description="Account, workspace, people, and the checks required before a visitor arrives."
+        description="Manage Rack Centre visitor operations preferences."
       >
-        <div className="rc-library">
+        <div className="settings-layout">
           <nav aria-label="Settings sections">
-            <p className="section-label">Workspace</p>
             {sections
               .filter((section) => section.visible)
               .map((section) => (
                 <button
                   key={section.id}
                   type="button"
-                  className={rackSection === section.id ? "catalog-item is-active" : "catalog-item"}
+                  className={rackSection === section.id ? "active" : undefined}
+                  title={section.hint}
                   onClick={() => setRackSection(section.id)}
                 >
-                  <span>
-                    <strong>{section.label}</strong>
-                    <small>{section.hint}</small>
-                  </span>
+                  {section.label}
                 </button>
               ))}
           </nav>
-          <section id="settings-detail" className="panel settings-detail">
+          <section id="settings-detail" className="panel settings-content">
             <div key={rackSection} className="rc-panel-swap">
             {rackSection === "account" ? <AccountSecurityPanel /> : null}
             {rackSection === "organization" ? <OrgSettingsForm canEdit={canEditOrg} /> : null}

@@ -1,0 +1,39 @@
+import type { NormalizedQrScan } from "@/lib/devices/types";
+
+/**
+ * Normalize any adapter payload into the same scan shape.
+ * Server-side QR validation remains authoritative — this only shapes client capture.
+ */
+export function normalizeQrPayload(
+  rawPayload: string,
+  source: NormalizedQrScan["source"],
+  provider: string,
+  capturedAt = new Date().toISOString(),
+): NormalizedQrScan {
+  const token = rawPayload.trim();
+  return {
+    rawPayload,
+    token,
+    capturedAt,
+    source,
+    provider,
+  };
+}
+
+export function validateQrPayloadShape(rawPayload: string): {
+  ok: boolean;
+  token: string;
+  reason?: string;
+} {
+  const token = rawPayload.trim();
+  if (!token) {
+    return { ok: false, token: "", reason: "Empty QR payload" };
+  }
+  if (token.length < 8) {
+    return { ok: false, token, reason: "QR payload too short" };
+  }
+  if (token.length > 2048) {
+    return { ok: false, token: token.slice(0, 2048), reason: "QR payload too long" };
+  }
+  return { ok: true, token };
+}

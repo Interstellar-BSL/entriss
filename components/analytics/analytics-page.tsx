@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { RackIcon } from "@/components/rack-centre/shell/icon";
 import { AuditActivityReport } from "@/components/rack-centre/audit/audit-activity-report";
 import { HseCompletionReport } from "@/components/rack-centre/hse/hse-completion-report";
 import { RackCentreScreen } from "@/components/rack-centre/screen";
@@ -126,8 +127,8 @@ export function AnalyticsPage() {
     const selected = REPORTS.find((report) => report.id === tab) ?? REPORTS[0];
     return (
       <RackCentreScreen
-        section="Reports"
-        title="Operational reports"
+        section="Insights"
+        title="Reports & Analytics"
         description="How the floor is moving: new and returning visitors, hosts, sites, and the record of what staff did."
         actions={
           <button
@@ -140,23 +141,20 @@ export function AnalyticsPage() {
         }
       >
         <VisitorMixReport refreshNonce={refreshNonce} />
-        <div className="rc-library">
-          <nav aria-label="Report library">
-            <p className="section-label">Report library</p>
+        <div className="report-layout">
+          <aside className="report-nav" aria-label="Report library">
             {REPORTS.map((report) => (
               <button
                 key={report.id}
                 type="button"
-                className={tab === report.id ? "catalog-item is-active" : "catalog-item"}
+                className={tab === report.id ? "active" : undefined}
                 onClick={() => setTab(report.id)}
               >
-                <span>
-                  <strong>{report.label}</strong>
-                  <small>{report.summary}</small>
-                </span>
+                {report.label}
+                <RackIcon name="chevron" size={14} />
               </button>
             ))}
-          </nav>
+          </aside>
           <section className="panel rc-report">
             <h2>{selected.label}</h2>
             <p className="rc-library-summary">{selected.summary}</p>

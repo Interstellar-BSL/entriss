@@ -1,4 +1,4 @@
-import { getGraphToken } from "@/lib/integrations/microsoft/graph-auth";
+import { getGraphToken, GraphAuthError } from "@/lib/integrations/microsoft/graph-auth";
 import {
   getGraphConfigSummary,
   getGraphSenderEmail,
@@ -47,6 +47,15 @@ export function extractGraphErrorDetails(
 ): GraphErrorDetails {
   if (error instanceof GraphEmailError) {
     return error.details;
+  }
+
+  if (error instanceof GraphAuthError) {
+    return {
+      message: error.message,
+      status: error.status,
+      code: error.aadsts ?? error.code,
+      sender: getGraphSenderEmail(),
+    };
   }
 
   if (error instanceof Error) {

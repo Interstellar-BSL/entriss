@@ -1,0 +1,329 @@
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .page-head {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .toolbar {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .search {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .toolbar .btn,
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .toolbar .icon-btn {
+  flex: none;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .segmented {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+[data-product="rack-centre"] .visit-register .segmented.wide {
+  flex-wrap: nowrap;
+}
+
+[data-product="rack-centre"] .visit-register .segmented.wide button {
+  flex: none;
+  white-space: nowrap;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .table-panel {
+  overflow: visible;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-anchor {
+  position: relative;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-anchor .btn {
+  position: relative;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(4, 18, 36, 0.45);
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-dialog {
+  width: min(520px, 100%);
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-dialog h2 {
+  margin: 0 0 16px;
+  color: #182a43;
+  font-size: 16px;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-dialog form {
+  min-height: 0;
+  overflow: auto;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-dialog select,
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-dialog input,
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-trigger {
+  min-height: 40px;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-field > span {
+  color: #435168;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 12px;
+  border: 1px solid #cfdae7;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-trigger:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(18, 100, 216, 0.1);
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-placeholder,
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-trigger svg {
+  color: #8794a6;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-calendar {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-calendar-head strong {
+  color: #182a43;
+  font-size: 12px;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-prev svg,
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .pager-prev svg {
+  transform: rotate(180deg);
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-weekdays,
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-weekdays span {
+  color: #748297;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-days button {
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #415168;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-days button[data-outside="true"] {
+  color: #9aa8b8;
+  font-weight: 500;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-days button[data-today="true"]:not([aria-selected="true"]) {
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-days button[aria-selected="true"] {
+  background: var(--blue);
+  color: white;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .date-clear {
+  justify-self: start;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-error {
+  margin: 10px 0 0;
+  color: var(--red);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  background: white;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-actions-end {
+  display: flex;
+  gap: 8px;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .table-scroll {
+  border-radius: 0 0 12px 12px;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) table a {
+  color: inherit;
+  text-decoration: none;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .more {
+  background: transparent;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .table-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  color: #748297;
+  font-size: 11px;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .table-pager .btn {
+  min-height: 32px;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .table-pager .heading-actions {
+  display: flex;
+  gap: 8px;
+}
+
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .pager-compact,
+[data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .pager-icon {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  [data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-grid,
+  [data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-actions,
+  [data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-actions-end {
+    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  [data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .filter-actions .btn {
+    width: 100%;
+  }
+
+  [data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .table-pager {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) 36px;
+    align-items: center;
+    justify-items: center;
+    flex-wrap: nowrap;
+  }
+
+  [data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .table-pager .heading-actions {
+    display: contents;
+  }
+
+  [data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .pager-full,
+  [data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .pager-word {
+    display: none;
+  }
+
+  [data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .pager-compact {
+    display: inline;
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  [data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .pager-summary {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  [data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .pager-icon {
+    display: grid;
+  }
+
+  [data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .pager-prev {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  [data-product="rack-centre"] :is(.access-requests, .visitor-directory, .visitor-profile, .visit-register, .visit-detail, .rc-reception) .pager-next {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}

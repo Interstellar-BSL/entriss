@@ -121,7 +121,7 @@ export function NotificationBell({
       {appearance === "rack-centre" ? (
         <button
           type="button"
-          className="top-icon"
+          className="icon-btn"
           aria-label="Notifications"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}

@@ -134,8 +134,8 @@ export function AuditLogPage() {
 
   return (
     <RackCentreScreen
-      section="Audit Log"
-      title="Audit Log"
+      section="Insights"
+      title="Audit Logs"
       description="Operational record of visitor, identity, HSE, arrival, departure, approval, and integration activity."
       actions={
         <>

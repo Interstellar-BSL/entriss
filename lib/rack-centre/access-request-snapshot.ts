@@ -7,10 +7,12 @@ export type StoredSnapshotVisitor = {
 /** Fields read back from `OdooAccessRequest.rawSnapshot`. */
 export type StoredAccessRequestSnapshot = {
   purpose: string | null;
+  description: string | null;
   requestedBy: string | null;
   approvedBy: string | null;
   /** True when the stored snapshot says the request was approved with no approver. */
   approvedAutomatically: boolean;
+  areasAccessed: string[];
   visitors: StoredSnapshotVisitor[];
 };
 
@@ -31,6 +33,17 @@ function readText(value: unknown): string | null {
 
 function readLinkName(value: unknown): string | null {
   return readText(asRecord(value)?.name);
+}
+
+function readAreas(record: Record<string, unknown>): string[] {
+  const value = Array.isArray(record.areasAccessed) ? record.areasAccessed : record.areas_accessed;
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((entry) => {
+    const text = readText(entry);
+    return text ? [text] : [];
+  });
 }
 
 function readCheckInStatus(value: unknown): string | null {
@@ -70,14 +83,36 @@ export function readStoredAccessRequestSnapshot(
 
   return {
     purpose: readText(record.purposeOfAccess) ?? readText(record.description),
+    description: readText(record.description),
     requestedBy: readLinkName(record.requestedBy),
     approvedBy,
     approvedAutomatically:
       approvedBy === null &&
       state === "approved" &&
       Object.prototype.hasOwnProperty.call(record, "approvedBy"),
+    areasAccessed: readAreas(record),
     visitors,
   };
+}
+
+/**
+ * Business purpose for a Rack Centre visit.
+ * Reads the stored Odoo request only. The projected Visit.purpose
+ * (`company · reference`) is not a purpose.
+ */
+export function readRackCentreVisitPurpose(value: unknown): string {
+  const record = asRecord(value);
+  if (!record) {
+    return "Purpose not specified";
+  }
+  return (
+    readText(record.purposeOfAccess) ??
+    readText(record.purpose_of_access) ??
+    readText(record.reasonForVisit) ??
+    readText(record.reason_for_visit) ??
+    readText(record.description) ??
+    "Purpose not specified"
+  );
 }
 
 function sameEmail(left: string | null, right: string | null) {

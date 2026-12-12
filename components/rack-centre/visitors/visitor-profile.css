@@ -1,0 +1,91 @@
+[data-product="rack-centre"] .visitor-profile .back-link {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-decoration: none;
+}
+
+[data-product="rack-centre"] .visitor-profile .profile-head > div:nth-child(2) {
+  min-width: 0;
+}
+
+[data-product="rack-centre"] .visitor-profile .profile-head h1,
+[data-product="rack-centre"] .visitor-profile .profile-head p {
+  overflow-wrap: anywhere;
+}
+
+[data-product="rack-centre"] .visitor-profile .avatar {
+  overflow: hidden;
+  flex: none;
+}
+
+[data-product="rack-centre"] .visitor-profile .avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+[data-product="rack-centre"] .visitor-profile .hint {
+  margin: 12px 0 0;
+  color: #7d8a9b;
+  font-size: 12px;
+}
+
+[data-product="rack-centre"] .visitor-profile .info-grid small,
+[data-product="rack-centre"] .visitor-profile .compliance-row small {
+  color: #8e99a8;
+  font-size: 9px;
+}
+
+[data-product="rack-centre"] .visitor-profile .compliance-detail > h2:not(:first-child) {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+[data-product="rack-centre"] .visitor-profile .compliance-detail strong,
+[data-product="rack-centre"] .visitor-profile .compliance-row strong,
+[data-product="rack-centre"] .visitor-profile .compliance-row small {
+  overflow-wrap: anywhere;
+}
+
+[data-product="rack-centre"] .visitor-profile .compliance-row > div {
+  min-width: 0;
+}
+
+[data-product="rack-centre"] .visitor-profile .check-circle {
+  flex: none;
+}
+
+[data-product="rack-centre"] .visitor-profile .check-circle.success {
+  background: #e1f5ed;
+  color: var(--green) !important;
+}
+
+[data-product="rack-centre"] .visitor-profile .check-circle.info {
+  background: var(--blue-soft);
+  color: var(--blue) !important;
+}
+
+[data-product="rack-centre"] .visitor-profile .check-circle.warning {
+  background: #fff3df;
+  color: var(--amber) !important;
+}
+
+[data-product="rack-centre"] .visitor-profile .check-circle.danger {
+  background: #ffebeb;
+  color: var(--red) !important;
+}
+
+[data-product="rack-centre"] .visitor-profile .check-circle.neutral {
+  background: #edf1f5;
+  color: #718096 !important;
+}
+
+@media (max-width: 760px) {
+  [data-product="rack-centre"] .visitor-profile .profile-head {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}

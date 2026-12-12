@@ -1,20 +1,62 @@
-import type { ActivityTrendPoint } from "@/lib/rack-centre/activity-trend";
+"use client";
 
-const WIDTH = 1100;
-const HEIGHT = 230;
-const PAD = { left: 36, right: 24, top: 16, bottom: 28 };
+import { useEffect, useId, useRef, useState } from "react";
+
+import { RackIcon } from "@/components/rack-centre/shell/icon";
+import type { ActivityTrendPoint } from "@/lib/rack-centre/activity-trend";
+import { loadActivityTrend } from "@/lib/rack-centre/activity-trend-action";
+
+const RANGES = [
+  { days: 7, label: "Last 7 Days" },
+  { days: 30, label: "Last 30 Days" },
+  { days: 90, label: "Last 90 Days" },
+] as const;
+
+type TrendRange = (typeof RANGES)[number]["days"];
+
+const VIEW_W = 760;
+const VIEW_H = 240;
+const X0 = 35;
+const X1 = 740;
+const Y_TOP = 48;
+const Y_BASE = 205;
+const Y_FLOOR = 220;
 
 const SERIES = [
-  { key: "accessRequests" as const, label: "Access Requests", stroke: "#0876c9", fill: "#0876c9" },
-  { key: "checkIns" as const, label: "Check-Ins", stroke: "#0e4f86", fill: "#0e4f86" },
-  { key: "checkOuts" as const, label: "Check-Outs", stroke: "#5aa6de", fill: "#5aa6de" },
+  {
+    key: "accessRequests" as const,
+    label: "Access Requests",
+    stroke: "#1565d8",
+    width: 3,
+    dash: undefined,
+    area: true,
+    swatch: "blue",
+  },
+  {
+    key: "checkIns" as const,
+    label: "Check-Ins",
+    stroke: "#0d9488",
+    width: 2.5,
+    dash: undefined,
+    area: false,
+    swatch: "teal",
+  },
+  {
+    key: "checkOuts" as const,
+    label: "Check-Outs",
+    stroke: "#8391a7",
+    width: 2,
+    dash: "6 5",
+    area: false,
+    swatch: "grey",
+  },
 ];
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-function smoothPath(points: Array<{ x: number; y: number }>, floor: number, ceiling: number) {
+function smoothPath(points: Array<{ x: number; y: number }>) {
   const firstPoint = points[0];
   if (!firstPoint) {
     return "";
@@ -30,15 +72,26 @@ function smoothPath(points: Array<{ x: number; y: number }>, floor: number, ceil
     const after = points[index + 2] ?? next;
     const control1 = {
       x: current.x + (next.x - previous.x) / 6,
-      y: clamp(current.y + (next.y - previous.y) / 6, ceiling, floor),
+      y: clamp(current.y + (next.y - previous.y) / 6, Y_TOP, Y_BASE),
     };
     const control2 = {
       x: next.x - (after.x - current.x) / 6,
-      y: clamp(next.y - (after.y - current.y) / 6, ceiling, floor),
+      y: clamp(next.y - (after.y - current.y) / 6, Y_TOP, Y_BASE),
     };
     path += ` C ${control1.x} ${control1.y}, ${control2.x} ${control2.y}, ${next.x} ${next.y}`;
   }
   return path;
+}
+
+function visibleLabelIndexes(count: number) {
+  if (count <= 7) {
+    return Array.from({ length: count }, (_, index) => index);
+  }
+  const indexes = new Set<number>();
+  for (let slot = 0; slot < 7; slot += 1) {
+    indexes.add(Math.round((slot * (count - 1)) / 6));
+  }
+  return [...indexes].sort((left, right) => left - right);
 }
 
 export function VisitorActivityTrend({
@@ -50,87 +103,191 @@ export function VisitorActivityTrend({
   note: string | null;
   includeAccessRequests: boolean;
 }) {
-  const series = includeAccessRequests ? SERIES : SERIES.filter((item) => item.key !== "accessRequests");
-  const total = points.reduce((sum, point) => {
-    const requests = includeAccessRequests ? point.accessRequests : 0;
-    return sum + requests + point.checkIns + point.checkOuts;
-  }, 0);
-  const peak = Math.max(1, ...points.flatMap((point) => series.map((item) => point[item.key])));
-  const innerWidth = WIDTH - PAD.left - PAD.right;
-  const innerHeight = HEIGHT - PAD.top - PAD.bottom;
-  const baseline = PAD.top + innerHeight;
+  const menuId = useId();
+  const rangeRoot = useRef<HTMLDivElement>(null);
+  const requestId = useRef(0);
+  const [range, setRange] = useState<TrendRange>(7);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [seriesPoints, setSeriesPoints] = useState(points);
+  const [seriesNote, setSeriesNote] = useState(note);
+  const [showRequests, setShowRequests] = useState(includeAccessRequests);
+  const selected = RANGES.find((item) => item.days === range) ?? RANGES[0];
+  const series = showRequests ? SERIES : SERIES.filter((item) => item.key !== "accessRequests");
+  const peak = Math.max(1, ...seriesPoints.flatMap((point) => series.map((item) => point[item.key])));
   const xAt = (index: number) =>
-    PAD.left + (points.length <= 1 ? innerWidth / 2 : (index / (points.length - 1)) * innerWidth);
-  const yAt = (value: number) => baseline - (value / peak) * innerHeight;
-  const ticks = peak <= 4 ? Array.from({ length: peak + 1 }, (_, index) => index) : [0, Math.round(peak / 2), peak];
-  const summary = points
+    seriesPoints.length <= 1 ? (X0 + X1) / 2 : X0 + (index / (seriesPoints.length - 1)) * (X1 - X0);
+  const yAt = (value: number) => Y_BASE - (value / peak) * (Y_BASE - Y_TOP);
+  const summary = seriesPoints
     .map((point) => {
-      const requests = includeAccessRequests ? `${point.accessRequests} access requests, ` : "";
+      const requests = showRequests ? `${point.accessRequests} access requests, ` : "";
       return `${point.label}: ${requests}${point.checkIns} check-ins, ${point.checkOuts} check-outs`;
     })
     .join(". ");
+  const labelIndexes = visibleLabelIndexes(seriesPoints.length);
+  const spreadLabels = seriesPoints.length > 7;
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    function onPointerDown(event: MouseEvent) {
+      if (!rangeRoot.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  async function chooseRange(nextRange: TrendRange) {
+    setOpen(false);
+    if (nextRange === range) {
+      return;
+    }
+    const id = requestId.current + 1;
+    requestId.current = id;
+    setRange(nextRange);
+    setLoading(true);
+    setSeriesNote(null);
+    try {
+      const next = await loadActivityTrend(nextRange);
+      if (requestId.current !== id) {
+        return;
+      }
+      setSeriesPoints(next.points);
+      setSeriesNote(next.note);
+      setShowRequests(next.includeAccessRequests);
+    } catch {
+      if (requestId.current !== id) {
+        return;
+      }
+      setSeriesPoints([]);
+      setSeriesNote("The activity trend is unavailable.");
+    } finally {
+      if (requestId.current === id) {
+        setLoading(false);
+      }
+    }
+  }
+
+  const chartReady = !loading && !seriesNote && seriesPoints.length > 0;
 
   return (
-    <section className="panel trend-panel">
-      <div className="panel-header">
+    <section className="panel chart-panel" aria-busy={loading}>
+      <div className="panel-head">
         <div>
           <h2>Visitor Activity Trend</h2>
-          <p>{total === 0 && !note ? "No activity in the last 7 days" : "Last 7 days"}</p>
+          <p>Request and site activity across all locations</p>
         </div>
-        <ul className="trend-legend">
-          {series.map((item) => (
-            <li key={item.key}>
-              <span style={{ background: item.stroke }} />
-              {item.label}
-            </li>
-          ))}
-        </ul>
+        <div className="range-select" ref={rangeRoot}>
+          <button
+            type="button"
+            className="select-btn"
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            aria-controls={menuId}
+            onClick={() => setOpen((current) => !current)}
+          >
+            {selected.label}
+            <RackIcon name="chevron" size={14} />
+          </button>
+          {open ? (
+            <ul className="range-menu" id={menuId} role="listbox" aria-label="Activity range">
+              {RANGES.map((item) => (
+                <li key={item.days}>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={range === item.days}
+                    onClick={() => chooseRange(item.days)}
+                  >
+                    {item.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       </div>
-      {note || points.length === 0 ? (
-        <p className="empty">{note ?? "The activity trend is unavailable."}</p>
-      ) : (
-        <svg
-          className="trend-chart"
-          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-          role="img"
-          aria-label={`Visitor activity for the last 7 days. ${summary}`}
-        >
-          {ticks.map((tick) => {
-            const y = yAt(tick);
-            return (
-              <g key={tick}>
-                <line x1={PAD.left} x2={WIDTH - PAD.right} y1={y} y2={y} className="trend-grid" />
-                <text x={PAD.left - 8} y={y + 3} textAnchor="end">
-                  {tick}
-                </text>
-              </g>
-            );
-          })}
-          {series.map((item) => {
-            const coords = points.map((point, index) => ({ x: xAt(index), y: yAt(point[item.key]) }));
-            const line = smoothPath(coords, baseline, PAD.top);
-            const last = coords[coords.length - 1];
-            const first = coords[0];
-            const area = `${line} L ${last?.x ?? PAD.left} ${baseline} L ${first?.x ?? PAD.left} ${baseline} Z`;
-            return (
-              <g key={item.key}>
-                <path d={area} fill={item.fill} opacity="0.12" />
-                <path d={line} fill="none" stroke={item.stroke} strokeWidth="2.4" strokeLinejoin="round" />
-                {coords.map((coord, index) =>
-                  (points[index]?.[item.key] ?? 0) > 0 ? (
-                    <circle key={`${item.key}-${points[index]?.label ?? index}`} cx={coord.x} cy={coord.y} r="3" fill={item.stroke} />
-                  ) : null,
-                )}
-              </g>
-            );
-          })}
-          {points.map((point, index) => (
-            <text key={point.label} x={xAt(index)} y={HEIGHT - 8} textAnchor="middle">
-              {point.label}
-            </text>
+      <div className="chart-wrap">
+        <div className="chart-legend">
+          {series.map((item) => (
+            <span key={item.key}>
+              <i className={item.swatch} />
+              {item.label}
+            </span>
           ))}
-        </svg>
-      )}
+        </div>
+        {loading ? (
+          <p className="empty">Loading activity…</p>
+        ) : seriesNote || seriesPoints.length === 0 ? (
+          <p className="empty">{seriesNote ?? "No visitor activity in this range."}</p>
+        ) : (
+          <svg
+            className="chart"
+            viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+            role="img"
+            aria-label={`Visitor activity for the last ${range} days. ${summary}`}
+          >
+            <defs>
+              <linearGradient id="rc-trend-area" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="#1565d8" stopOpacity="0.18" />
+                <stop offset="1" stopColor="#1565d8" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            {[40, 90, 140, 190].map((y) => (
+              <line key={y} x1="32" x2="742" y1={y} y2={y} stroke="#e8edf4" strokeWidth="1" />
+            ))}
+            {series.map((item) => {
+              const coords = seriesPoints.map((point, index) => ({ x: xAt(index), y: yAt(point[item.key]) }));
+              const line = smoothPath(coords);
+              const first = coords[0];
+              const last = coords[coords.length - 1];
+              const area =
+                item.area && first && last
+                  ? `${line} L ${last.x} ${Y_FLOOR} L ${first.x} ${Y_FLOOR} Z`
+                  : "";
+              return (
+                <g key={item.key}>
+                  {area ? <path d={area} fill="url(#rc-trend-area)" /> : null}
+                  <path
+                    d={line}
+                    fill="none"
+                    stroke={item.stroke}
+                    strokeWidth={item.width}
+                    strokeDasharray={item.dash}
+                  />
+                </g>
+              );
+            })}
+          </svg>
+        )}
+        {chartReady ? (
+          <div className={spreadLabels ? "chart-labels aligned" : "chart-labels"}>
+            {labelIndexes.map((index) => {
+              const point = seriesPoints[index];
+              if (!point) {
+                return null;
+              }
+              return (
+                <span key={`${point.label}-${index}`} style={spreadLabels ? { left: `${(xAt(index) / VIEW_W) * 100}%` } : undefined}>
+                  {point.label}
+                </span>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }

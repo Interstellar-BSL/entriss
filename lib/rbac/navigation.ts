@@ -61,6 +61,7 @@ export const ROUTE_PERMISSION_RULES: Array<{
     ],
   },
   { prefix: "/visits/new", permissions: [PERMISSIONS.VISITOR_CREATE] },
+  { prefix: "/check-out", permissions: [PERMISSIONS.VISITOR_READ, PERMISSIONS.VISIT_CHECK_OUT] },
   { prefix: "/visits", permissions: [PERMISSIONS.VISITOR_READ] },
   { prefix: "/access-requests", permissions: [PERMISSIONS.ACCESS_REQUEST_READ] },
   { prefix: "/hosts", permissions: [PERMISSIONS.USER_MANAGE] },

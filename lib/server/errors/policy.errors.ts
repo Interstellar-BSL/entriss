@@ -14,7 +14,8 @@ export type PolicyErrorCode =
   | "ALREADY_CHECKED_OUT"
   | "ACCESS_TOO_EARLY"
   | "ACCESS_WINDOW_EXPIRED"
-  | "HSE_REQUIRED";
+  | "HSE_REQUIRED"
+  | "IDENTITY_REQUIRED";
 
 const DEFAULT_MESSAGES: Record<PolicyErrorCode, string> = {
   KIOSK_DISABLED: "Kiosk check-in is disabled at this location.",
@@ -27,6 +28,7 @@ const DEFAULT_MESSAGES: Record<PolicyErrorCode, string> = {
   ACCESS_TOO_EARLY: "Access permitted after the window opens.",
   ACCESS_WINDOW_EXPIRED: "Access window expired.",
   HSE_REQUIRED: "HSE induction is required before access can be granted.",
+  IDENTITY_REQUIRED: "Identity verification is required before check-in.",
 };
 
 export class PolicyError extends ServiceError {

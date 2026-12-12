@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  addBatchVisitorSchema,
   decideBatchDuplicate,
   isInsideAccessWindow,
   splitVisitorName,
@@ -75,5 +76,27 @@ describe("decideBatchDuplicate", () => {
       now,
     });
     assert.equal(decision.outcome, "active-elsewhere");
+  });
+});
+
+describe("addBatchVisitorSchema", () => {
+  const visitor = {
+    fullName: "Ada Lovelace",
+    email: "Ada@Example.com",
+    phone: "08031234567",
+    reason: "Onsite support",
+    operatorConfirmed: true,
+  };
+
+  it("requires the operator to confirm and keeps the email lowercase", () => {
+    const accepted = addBatchVisitorSchema.safeParse(visitor);
+    assert.equal(accepted.success, true);
+    if (accepted.success) {
+      assert.equal(accepted.data.email, "ada@example.com");
+      assert.equal(accepted.data.operatorConfirmed, true);
+    }
+
+    const refused = addBatchVisitorSchema.safeParse({ ...visitor, operatorConfirmed: false });
+    assert.equal(refused.success, false);
   });
 });

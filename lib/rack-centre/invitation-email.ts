@@ -140,7 +140,7 @@ export async function listActiveInvitationEmails(
 
 export async function sendPreCheckInInvitationEmail(
   ctx: TenantContext,
-  input: { preCheckInId: string; token: string; kind: "initial" | "resend" },
+  input: { preCheckInId: string; token: string; kind: "initial" | "resend"; tokenReplaced?: boolean },
   mailer: (email: EmailMessage) => Promise<void> = deliverTransactionalEmail,
 ): Promise<InvitationEmailReceipt> {
   const row = await prisma.preCheckIn.findFirst({
@@ -259,13 +259,16 @@ export async function sendPreCheckInInvitationEmail(
     action: input.kind === "resend" ? AUDIT_RESENT : AUDIT_SENT,
     resourceType: "pre_check_in",
     resourceId: row.id,
-    metadata: invitationAuditMetadata({
-      visitorId: row.visitor.id,
-      reference,
-      toEmail,
-      status: "sent",
-      preCheckInId: row.id,
-    }),
+    metadata: {
+      ...invitationAuditMetadata({
+        visitorId: row.visitor.id,
+        reference,
+        toEmail,
+        status: "sent",
+        preCheckInId: row.id,
+      }),
+      ...(input.tokenReplaced ? { tokenReplaced: true } : {}),
+    },
   });
   return { status: "sent", sentAt: sentAt.toISOString(), error: null };
 }

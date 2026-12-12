@@ -1,0 +1,45 @@
+[data-product="rack-centre"] .visitor-directory .rc-screen .table-panel {
+  overflow: hidden;
+}
+
+[data-product="rack-centre"] .visitor-directory .search {
+  flex: 1 1 180px;
+  max-width: 450px;
+  min-width: 0;
+}
+
+[data-product="rack-centre"] .visitor-directory .avatar {
+  overflow: hidden;
+}
+
+[data-product="rack-centre"] .visitor-directory .avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+[data-product="rack-centre"] .visitor-directory .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+[data-product="rack-centre"] .visitor-directory .filter-dialog label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: #435168;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+[data-product="rack-centre"] .visitor-directory .filter-dialog input,
+[data-product="rack-centre"] .visitor-directory .filter-dialog select {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid #cfdae7;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+}

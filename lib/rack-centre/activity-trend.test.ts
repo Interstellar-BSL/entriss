@@ -37,4 +37,29 @@ describe("visitor activity trend", () => {
     assert.equal(byLabel.get("6 Dec")?.checkOuts, 0);
     assert.equal(points.reduce((sum, point) => sum + point.accessRequests, 0), 2);
   });
+
+  it("extends the same Lagos day grouping across 30 and 90 days", () => {
+    const thirty = activityTrendDays(now, 30);
+    const ninety = activityTrendDays(now, 90);
+    assert.equal(thirty.length, 30);
+    assert.equal(ninety.length, 90);
+    assert.equal(thirty[29]?.label, "11 Dec");
+    assert.equal(ninety[89]?.label, "11 Dec");
+    assert.equal(thirty[0]?.label, "12 Nov");
+    assert.equal(ninety[0]?.label, "13 Sept");
+    assert.equal(thirty[0]?.start.toISOString(), "2026-11-11T23:00:00.000Z");
+    assert.equal(thirty[29]?.end.toISOString(), "2026-12-11T23:00:00.000Z");
+
+    const points = buildActivityTrend({
+      now,
+      dayCount: 30,
+      accessRequestAt: [new Date(thirty[0]!.start.getTime() + 60 * 60 * 1000)],
+      checkInAt: [],
+      checkOutAt: [],
+    });
+    assert.equal(points.length, 30);
+    assert.equal(points[0]?.accessRequests, 1);
+    assert.equal(points[1]?.accessRequests, 0);
+    assert.equal(points[29]?.label, "11 Dec");
+  });
 });

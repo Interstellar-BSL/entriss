@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -17,6 +17,7 @@ import { VisitsTable } from "@/components/visits/visits-table";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { TableSkeleton } from "@/components/shared/loading-state";
+import { VisitRegisterPage } from "@/components/rack-centre/visits/visit-register-page";
 import { PrototypeBadge, PrototypePager, initials, useRackCentreVisual } from "@/components/rack-centre/visual";
 import { Button } from "@/components/ui/button";
 import { formatDisplayDateTime } from "@/lib/datetime/display";
@@ -89,11 +90,14 @@ const VISIT_STATUS_LABEL: Record<string, string> = {
 
 export function VisitsPage() {
   const searchParams = useSearchParams();
+  const checkoutQueue = usePathname().startsWith("/check-out");
   const rackCentre = useRackCentreVisual();
   const [visits, setVisits] = useState<VisitWithRelations[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState<VisitsFilterState>(EMPTY_FILTERS);
+  const [filters, setFilters] = useState<VisitsFilterState>(
+    checkoutQueue ? { ...EMPTY_FILTERS, status: "CHECKED_IN" } : EMPTY_FILTERS,
+  );
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -164,8 +168,11 @@ export function VisitsPage() {
   }, [page, filters, searchQuery]);
 
   useEffect(() => {
+    if (rackCentre && !checkoutQueue) {
+      return;
+    }
     void loadVisits();
-  }, [loadVisits]);
+  }, [loadVisits, rackCentre, checkoutQueue]);
 
   useEffect(() => {
     const query = searchParams.get("q");
@@ -181,7 +188,7 @@ export function VisitsPage() {
     const visitId = searchParams.get("visit");
     const tab = searchParams.get("tab");
 
-    if (!visitId) {
+    if (!visitId || (rackCentre && !checkoutQueue)) {
       return;
     }
 
@@ -198,7 +205,7 @@ export function VisitsPage() {
     } else {
       setDrawerInitialTab("overview");
     }
-  }, [searchParams]);
+  }, [searchParams, rackCentre, checkoutQueue]);
 
   function handleFilterChange(patch: Partial<VisitsFilterState>) {
     if ("search" in patch && patch.search !== undefined) {
@@ -348,16 +355,21 @@ export function VisitsPage() {
     </>
   );
 
+  if (rackCentre && !checkoutQueue) {
+    return <VisitRegisterPage initialVisitId={searchParams.get("visit")} />;
+  }
+
   if (rackCentre) {
     return (
       <>
-        <div className="page-heading">
+        <div className="page-head">
           <div>
-            <h1>Visits</h1>
-            <p>
-              Individual visits for this site. Open them from a{" "}
-              <Link href="/visitors">visitor profile</Link> or an{" "}
-              <Link href="/access-requests">access request</Link>.
+            <div className="eyebrow">{checkoutQueue ? "Onsite Operations" : "Visitor Operations"}</div>
+            <h1>{checkoutQueue ? "Check-Out" : "Visits"}</h1>
+            <p className="page-desc">
+              {checkoutQueue
+                ? "Visitors who are checked in and can leave."
+                : "Individual visits for this site."}
             </p>
           </div>
         </div>

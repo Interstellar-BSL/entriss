@@ -1,0 +1,282 @@
+[data-product="rack-centre"] .rc-reception {
+  min-width: 0;
+  max-width: 100%;
+}
+
+[data-product="rack-centre"] .rc-reception .metrics-grid,
+[data-product="rack-centre"] .rc-reception .processing-grid,
+[data-product="rack-centre"] .rc-reception .integration-strip,
+[data-product="rack-centre"] .rc-reception .processing-card,
+[data-product="rack-centre"] .rc-reception .queue-toolbar {
+  min-width: 0;
+}
+
+[data-product="rack-centre"] .rc-reception .segmented {
+  max-width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+
+[data-product="rack-centre"] .rc-reception .segmented button {
+  flex: none;
+  white-space: nowrap;
+}
+
+[data-product="rack-centre"] .rc-reception .section-title {
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+[data-product="rack-centre"] .rc-reception .section-title > div {
+  min-width: 0;
+}
+
+[data-product="rack-centre"] .rc-reception .queue-toolbar {
+  padding: 0;
+  margin: 0 0 13px;
+  border: 0;
+  background: transparent;
+}
+
+[data-product="rack-centre"] .rc-reception .queue-toolbar .search {
+  flex: 1 1 180px;
+  max-width: 450px;
+  min-width: 0;
+}
+
+[data-product="rack-centre"] .rc-reception .processing-head > div {
+  min-width: 0;
+}
+
+[data-product="rack-centre"] .rc-reception .processing-head h3 {
+  overflow-wrap: anywhere;
+}
+
+[data-product="rack-centre"] .rc-reception .processing-head h3 a {
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+}
+
+[data-product="rack-centre"] .rc-reception .processing-head h3 a:hover {
+  color: var(--blue);
+}
+
+[data-product="rack-centre"] .rc-reception .avatar {
+  overflow: hidden;
+}
+
+[data-product="rack-centre"] .rc-reception .avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+[data-product="rack-centre"] .rc-reception .more {
+  flex: none;
+  min-width: 36px;
+  min-height: 36px;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+[data-product="rack-centre"] .rc-reception .destination {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+}
+
+[data-product="rack-centre"] .rc-reception .destination strong,
+[data-product="rack-centre"] .rc-reception .processing-head p {
+  overflow-wrap: anywhere;
+}
+
+[data-product="rack-centre"] .rc-reception .destination-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+[data-product="rack-centre"] .rc-reception .destination-more {
+  min-height: 32px;
+  margin-top: 4px;
+  padding: 0;
+}
+
+[data-product="rack-centre"] .rc-reception .status-trio .status {
+  white-space: normal;
+}
+
+[data-product="rack-centre"] .rc-reception .card-actions {
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+[data-product="rack-centre"] .rc-reception .card-actions .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 40px;
+}
+
+[data-product="rack-centre"] .rc-reception .card-note {
+  margin-top: 10px;
+  color: #9b590d;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+[data-product="rack-centre"] .rc-reception .queue-alert {
+  margin: 0 0 13px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #fff7e8;
+  border: 1px solid #f1d39f;
+  color: #96550c;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+[data-product="rack-centre"] .rc-reception .queue-alert.success {
+  background: #eaf8f3;
+  border-color: #bde8da;
+  color: #176c58;
+}
+
+[data-product="rack-centre"] .rc-reception .queue-alert.danger {
+  background: #fde7e8;
+  border-color: #f3c4c6;
+  color: #9d2b31;
+}
+
+[data-product="rack-centre"] .rc-reception .integration-strip > .integration-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+  min-width: 0;
+}
+
+[data-product="rack-centre"] .rc-reception .integration-name {
+  min-width: 0;
+}
+
+[data-product="rack-centre"] .rc-reception .integration-name strong {
+  overflow-wrap: anywhere;
+}
+
+[data-product="rack-centre"] .rc-reception .integration-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  text-align: right;
+}
+
+[data-product="rack-centre"] .rc-reception .integration-meta .status {
+  display: inline-flex;
+}
+
+[data-product="rack-centre"] .rc-reception .system-icon {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+}
+
+[data-product="rack-centre"] .rc-reception .row-menu {
+  position: fixed;
+  z-index: 70;
+  width: min(196px, calc(100vw - 16px));
+  margin: 0;
+  padding: 6px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+[data-product="rack-centre"] .rc-reception .row-menu button,
+[data-product="rack-centre"] .rc-reception .row-menu p {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #182a43;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+
+[data-product="rack-centre"] .rc-reception .row-menu button {
+  min-height: 36px;
+  cursor: pointer;
+}
+
+[data-product="rack-centre"] .rc-reception .row-menu button:hover,
+[data-product="rack-centre"] .rc-reception .row-menu button:focus-visible {
+  background: #f4f7fb;
+}
+
+[data-product="rack-centre"] .rc-reception .row-menu p {
+  color: #6f7e91;
+  line-height: 1.4;
+}
+
+[data-product="rack-centre"] .rc-reception .filter-dialog label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: #435168;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+[data-product="rack-centre"] .rc-reception .filter-dialog input,
+[data-product="rack-centre"] .rc-reception .filter-dialog select {
+  width: 100%;
+  min-height: 40px;
+  padding: 11px 12px;
+  border: 1px solid #cfdae7;
+  border-radius: 9px;
+  background: #fff;
+}
+
+[data-product="rack-centre"] .rc-reception .table-pager {
+  margin-top: 4px;
+  border: 0;
+  padding-inline: 0;
+}
+
+@media (max-width: 760px) {
+  [data-product="rack-centre"] .rc-reception .queue-toolbar .search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  [data-product="rack-centre"] .rc-reception .integration-strip > .integration-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  [data-product="rack-centre"] .rc-reception .integration-meta {
+    grid-column: 2;
+    align-items: flex-start;
+    text-align: left;
+  }
+}
+
+@media (max-width: 430px) {
+  [data-product="rack-centre"] .rc-reception .destination {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  [data-product="rack-centre"] .rc-reception .destination > div:last-child {
+    grid-column: 2;
+  }
+}

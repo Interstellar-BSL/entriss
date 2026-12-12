@@ -1,0 +1,226 @@
+[data-product="rack-centre"] .request-detail .back-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+[data-product="rack-centre"] .request-detail .back-link:hover {
+  color: #10233e;
+}
+
+[data-product="rack-centre"] .request-detail .detail-title > div:last-child {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+[data-product="rack-centre"] .request-detail .invite-reason {
+  margin: -8px 0 16px;
+  color: #6f7e91;
+  font-size: 11px;
+}
+
+[data-product="rack-centre"] .request-detail .avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+[data-product="rack-centre"] .request-detail .more {
+  background: transparent;
+  border: 0;
+  color: #718096;
+  padding: 5px;
+  letter-spacing: 2px;
+  font: inherit;
+  cursor: pointer;
+}
+
+[data-product="rack-centre"] .request-detail .row-menu {
+  position: fixed;
+  z-index: 40;
+  width: 196px;
+  margin: 0;
+  padding: 6px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+[data-product="rack-centre"] .request-detail .row-menu button,
+[data-product="rack-centre"] .request-detail .row-menu p {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #182a43;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+
+[data-product="rack-centre"] .request-detail .row-menu button {
+  cursor: pointer;
+}
+
+[data-product="rack-centre"] .request-detail .row-menu button:hover {
+  background: #f4f7fb;
+}
+
+[data-product="rack-centre"] .request-detail .row-menu button.danger {
+  color: var(--red);
+}
+
+[data-product="rack-centre"] .request-detail .row-menu p {
+  color: #6f7e91;
+  line-height: 1.4;
+}
+
+[data-product="rack-centre"] .request-detail .invite-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(4, 18, 36, 0.45);
+}
+
+[data-product="rack-centre"] .request-detail .invite-dialog {
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 20px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+[data-product="rack-centre"] .request-detail .invite-dialog h2 {
+  margin: 0 0 12px;
+  color: #182a43;
+  font-size: 16px;
+}
+
+[data-product="rack-centre"] .request-detail .invite-dialog > p {
+  margin: 0 0 14px;
+  color: #5d6d82;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+[data-product="rack-centre"] .request-detail .invite-list {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+[data-product="rack-centre"] .request-detail .invite-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+[data-product="rack-centre"] .request-detail .invite-list strong {
+  display: block;
+  color: #182a43;
+  font-size: 12px;
+}
+
+[data-product="rack-centre"] .request-detail .invite-list small,
+[data-product="rack-centre"] .request-detail .invite-state {
+  color: #6f7e91;
+  font-size: 11px;
+  font-style: normal;
+}
+
+[data-product="rack-centre"] .request-detail .invite-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+[data-product="rack-centre"] .request-detail .invite-field {
+  display: grid;
+  gap: 6px;
+  grid-column: 1 / -1;
+}
+
+[data-product="rack-centre"] .request-detail .invite-field span {
+  color: #435168;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+[data-product="rack-centre"] .request-detail .invite-field input {
+  min-height: 40px;
+  padding: 11px 12px;
+  border: 1px solid #cfdae7;
+  border-radius: 9px;
+  background: white;
+  color: var(--text);
+  font: inherit;
+}
+
+[data-product="rack-centre"] .request-detail .invite-field em {
+  color: var(--red);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+[data-product="rack-centre"] .request-detail .invite-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+[data-product="rack-centre"] .request-detail .activity span {
+  color: #6f7e91;
+  font-size: 10px;
+}
+
+[data-product="rack-centre"] .request-detail .activity strong {
+  font-size: 11px;
+}
+
+[data-product="rack-centre"] .request-detail .profile-main {
+  margin-bottom: 18px;
+}
+
+@media (max-width: 760px) {
+  [data-product="rack-centre"] .request-detail .detail-title > div:last-child {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  [data-product="rack-centre"] .request-detail .detail-title .btn {
+    flex: 1 1 140px;
+  }
+
+  [data-product="rack-centre"] .request-detail .invite-list li,
+  [data-product="rack-centre"] .request-detail .invite-actions {
+    grid-template-columns: 1fr;
+    flex-wrap: wrap;
+  }
+
+  [data-product="rack-centre"] .request-detail .invite-actions .btn {
+    flex: 1 1 140px;
+  }
+}

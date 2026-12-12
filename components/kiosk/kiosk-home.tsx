@@ -2,8 +2,7 @@
 
 import { QrCode, Search, UserPlus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useState } from "react";
-
+import { RackIcon } from "@/components/rack-centre/shell/icon";
 import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import type { KioskScreen } from "@/components/kiosk/kiosk-shell";
 import { KioskLogo, type KioskBranding } from "@/components/kiosk/kiosk-branding";
@@ -70,7 +69,6 @@ export function KioskHome({
   allowWalkIns = true,
   qrEnabled = true,
   onSelect,
-  onSearch,
 }: {
   branding: KioskBranding;
   allowWalkIns?: boolean;
@@ -79,7 +77,6 @@ export function KioskHome({
   onSearch?: (query: string) => void;
 }) {
   const rackCentre = useRackCentreVisual();
-  const [query, setQuery] = useState("");
   const visibleOptions = OPTIONS.filter((option) => {
     if (option.id === "register" && !allowWalkIns) {
       return false;
@@ -99,61 +96,60 @@ export function KioskHome({
 
   if (rackCentre) {
     return (
-      <div className="kiosk-stage">
-        <div className="kiosk-stage-copy">
-          <p className="eyebrow">
-            <span className="live-dot" /> Rack Centre <span className="eyebrow-separator">/</span>{" "}
-            Self check-in
-          </p>
-          <h1>{welcomeTitle}</h1>
-          <p>Scan an invitation, look up a visit, or register at the desk.</p>
+      <main className="kiosk-welcome kiosk-welcome-stack">
+        <div className="kiosk-title">
+          <span className="kiosk-symbol">
+            <RackIcon name="building" size={34} />
+          </span>
+          <h1>Welcome to Rack Centre</h1>
+          <p>Choose an option to begin your secure visit.</p>
         </div>
-        <div className="kiosk-tiles">
-          {qrEnabled ? (
-            <button type="button" className="kiosk-tile" onClick={() => onSelect("qr")}>
-              <QrCode size={28} aria-hidden />
-              <strong>Scan invitation</strong>
-              <span>Use the QR from the visitor’s pre-check-in.</span>
-            </button>
-          ) : null}
-          <form
-            className="kiosk-tile kiosk-tile-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const trimmed = query.trim();
-              if (!trimmed) {
-                onSelect("booking");
-                return;
-              }
-              if (onSearch) {
-                onSearch(trimmed);
-                return;
-              }
-              onSelect("booking");
-            }}
-          >
-            <Search size={28} aria-hidden />
-            <strong>Find a visit</strong>
-            <span>Name, email, or phone for an approved visit.</span>
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Name, email, or phone"
-              aria-label="Find a visit"
-            />
-            <button type="submit" className="primary-btn">
-              Continue
-            </button>
-          </form>
-          {allowWalkIns ? (
-            <button type="button" className="kiosk-tile" onClick={() => onSelect("register")}>
-              <UserPlus size={28} aria-hidden />
-              <strong>Walk-in</strong>
-              <span>Register someone who does not have an invitation.</span>
-            </button>
-          ) : null}
+        <div className="kiosk-actions kiosk-primary-actions">
+          <button type="button" className="primary-tile" onClick={() => onSelect("qr")}>
+            <span>
+              <RackIcon name="qr" size={46} />
+            </span>
+            <div>
+              <strong>Scan QR Code</strong>
+              <small>Use your pre-check-in code</small>
+            </div>
+            <RackIcon name="arrow" size={28} />
+          </button>
+          <button type="button" onClick={() => onSelect("booking")}>
+            <span>
+              <RackIcon name="search" size={36} />
+            </span>
+            <div>
+              <strong>Find My Visit</strong>
+              <small>Search using your visit details</small>
+            </div>
+            <RackIcon name="arrow" />
+          </button>
+          <button type="button" onClick={() => onSelect("checkout")}>
+            <span>
+              <RackIcon name="logout" size={36} />
+            </span>
+            <div>
+              <strong>Check-Out</strong>
+              <small>Complete your visit</small>
+            </div>
+            <RackIcon name="arrow" />
+          </button>
         </div>
-      </div>
+        <aside className="kiosk-assist" aria-label="Contact Security">
+          <span className="kiosk-assist-icon">
+            <RackIcon name="help" size={22} />
+          </span>
+          <div>
+            <strong>Need help?</strong>
+            <span className="kiosk-assist-label">Contact Security</span>
+            <p>
+              Please speak to the security or reception officer at the desk for
+              assistance.
+            </p>
+          </div>
+        </aside>
+      </main>
     );
   }
 

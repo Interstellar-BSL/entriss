@@ -22,7 +22,7 @@ export default async function IntegrationsRoutePage() {
 
   return (
     <RackCentreScreen
-      section="Integrations"
+      section="Insights"
       title="Integrations"
       description="Odoo import health, outbound events, and retry controls for this workspace."
     >

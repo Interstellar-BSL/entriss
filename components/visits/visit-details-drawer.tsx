@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSession } from "next-auth/react";
 
@@ -117,7 +118,13 @@ function VisitJourney({
       <div className="visit-journey-head">
         <div>
           {rackCentre ? null : <p className="section-label">Visit journey</p>}
-          <h2>{name}</h2>
+          {rackCentre ? (
+            <h2>
+              <Link href={`/visitors/${visit.visitor.id}`}>{name}</Link>
+            </h2>
+          ) : (
+            <h2>{name}</h2>
+          )}
           <p>
             {[visit.visitor.company, visit.branch.name, when].filter(Boolean).join(" · ")}
           </p>

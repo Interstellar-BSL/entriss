@@ -1,0 +1,175 @@
+/* Command Centre only. Restores Figma rules that the older prototype sheet still overrides. */
+
+[data-product="rack-centre"] .staff-main .command-centre {
+  display: block;
+  gap: 0;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .request-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  width: 100%;
+  margin: 0;
+  gap: 10px;
+  padding: 12px 4px;
+  align-items: center;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid #edf1f5;
+  background: none;
+  color: inherit;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .request-row:last-child {
+  border: 0;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .request-row > span:nth-child(2),
+[data-product="rack-centre"] .staff-main .command-centre .activity > div {
+  min-width: 0;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .request-row > span:nth-child(2) strong,
+[data-product="rack-centre"] .staff-main .command-centre .request-row > span:nth-child(2) small,
+[data-product="rack-centre"] .staff-main .command-centre .activity strong,
+[data-product="rack-centre"] .staff-main .command-centre .activity > div span {
+  overflow-wrap: anywhere;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .row-end,
+[data-product="rack-centre"] .staff-main .command-centre .row-end small {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .row-end {
+  justify-items: end;
+  text-align: right;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .activity time {
+  white-space: nowrap;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .quick-actions a {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-height: 60px;
+  padding: 10px 13px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .quick-actions a > span:first-child {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  color: var(--blue);
+  background: var(--blue-soft);
+  flex: none;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .quick-actions a > span:nth-child(2) {
+  min-width: 0;
+}
+
+@media (min-width: 761px) {
+  [data-product="rack-centre"] .staff-main .command-centre .quick-actions > div {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .quick-actions a > svg {
+  margin-left: auto;
+  color: #9aa6b5;
+  flex: none;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .quick-actions a:hover {
+  border-color: #aebdce;
+  background: #f9fbfd;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .range-select {
+  position: relative;
+  flex: none;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .select-btn {
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  flex: none;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .range-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 6;
+  min-width: 148px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  box-shadow: 0 8px 24px rgba(16, 38, 68, 0.08);
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .range-menu button {
+  width: 100%;
+  display: block;
+  text-align: left;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  color: #506077;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .range-menu button[aria-selected="true"] {
+  color: var(--blue);
+  background: var(--blue-soft);
+  font-weight: 600;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .range-menu button:hover {
+  background: #f4f7fb;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .chart-labels.aligned {
+  position: relative;
+  display: block;
+  height: 14px;
+  padding-left: 0;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .chart-labels.aligned span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .chart-labels.aligned span:first-child {
+  transform: none;
+}
+
+[data-product="rack-centre"] .staff-main .command-centre .chart-labels.aligned span:last-child {
+  transform: translateX(-100%);
+}

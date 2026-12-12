@@ -12,6 +12,7 @@ import type { listAccessRequestsQuerySchema } from "@/lib/validations/api";
 import type { Prisma, VisitStatus } from "@prisma/client";
 import type { z } from "zod";
 
+import { accessRequestsToCsv } from "@/lib/rack-centre/access-request-csv";
 import { evaluateAccessWindow, type AccessWindowResult } from "@/lib/rack-centre/access-window";
 import { identityByVisitorId } from "@/lib/rack-centre/identity.service";
 import {
@@ -19,6 +20,7 @@ import {
   type InvitationEmailStatus,
 } from "@/lib/rack-centre/invitation-email";
 import { preCheckInStatusByRequestVisitor } from "@/lib/rack-centre/precheckin.service";
+import { hseCompliance } from "@/lib/rack-centre/visitor-compliance";
 import { abandonStaleSyncRuns } from "@/lib/integrations/odoo/sync-lifecycle";
 
 import { AccessRequestNotFoundError, ServiceError } from "./errors";
@@ -71,6 +73,7 @@ export type AccessRequestVisitorSummary = {
   company: string | null;
   phone: string | null;
   email: string | null;
+  photoUrl: string | null;
   checkInStatus: string | null;
   checkInKnown: boolean;
   visitId: string | null;
@@ -82,6 +85,7 @@ export type AccessRequestVisitorSummary = {
   invitationEmailStatus: InvitationEmailStatus;
   invitationLastSentAt: string | null;
   identityStatus: "Not started" | "Pending" | "Verified" | "Failed" | "Manual review";
+  hseStatus: string;
   preCheckInPercent: number;
   qrAvailable: boolean;
   windowStart: string | null;
@@ -105,6 +109,8 @@ export type AccessRequestDetail = AccessRequestSummary & {
   branchId: string | null;
   sourceUpdatedAt: string | null;
   purpose: string | null;
+  description: string | null;
+  areasAccessed: string[];
   requestedBy: string | null;
   approvedBy: string | null;
   approvedAutomatically: boolean;
@@ -240,15 +246,13 @@ function compareAccessRequestWindows(
   return byEnd !== 0 ? byEnd : right.createdAt.getTime() - left.createdAt.getTime();
 }
 
-export async function listAccessRequests(
-  ctx: TenantContext,
+function accessRequestListWhere(
+  organizationId: string,
   query: ListAccessRequestsQuery,
-): Promise<PaginatedResult<AccessRequestSummary>> {
-  requirePermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ);
-  await assertRackCentreEnabled(ctx);
-
+  now: Date,
+): Prisma.OdooAccessRequestWhereInput {
   const where: Prisma.OdooAccessRequestWhereInput = {
-    organizationId: ctx.organizationId,
+    organizationId,
     ...(query.reference
       ? { reference: { contains: query.reference, mode: "insensitive" } }
       : {}),
@@ -268,7 +272,7 @@ export async function listAccessRequests(
   const narrowed: Prisma.OdooAccessRequestWhereInput[] = [];
   if (query.eligible === "open") {
     narrowed.push({
-      OR: [{ windowEnd: null }, { windowEnd: { gte: new Date() } }],
+      OR: [{ windowEnd: null }, { windowEnd: { gte: now } }],
     });
   }
   if (query.q) {
@@ -280,7 +284,6 @@ export async function listAccessRequests(
       ],
     });
   }
-  const now = new Date();
   if (query.phase === "expired") {
     narrowed.push({ windowEnd: { lt: now } });
   } else if (query.phase === "upcoming") {
@@ -299,6 +302,18 @@ export async function listAccessRequests(
   if (narrowed.length > 0) {
     where.AND = narrowed;
   }
+  return where;
+}
+
+export async function listAccessRequests(
+  ctx: TenantContext,
+  query: ListAccessRequestsQuery,
+): Promise<PaginatedResult<AccessRequestSummary>> {
+  requirePermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ);
+  await assertRackCentreEnabled(ctx);
+
+  const now = new Date();
+  const where = accessRequestListWhere(ctx.organizationId, query, now);
 
   const requestInclude = {
     _count: { select: { requestVisitors: true } },
@@ -359,6 +374,52 @@ export async function listAccessRequests(
     total,
     query.limit,
     query.offset,
+  );
+}
+
+/** Filtered register export. Reloads stored requests only; it does not call Odoo. */
+export async function exportAccessRequestsCsv(
+  ctx: TenantContext,
+  query: ListAccessRequestsQuery,
+) {
+  requirePermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ);
+  await assertRackCentreEnabled(ctx);
+  const now = new Date();
+  const where = accessRequestListWhere(ctx.organizationId, query, now);
+  const rows = await prisma.odooAccessRequest.findMany({
+    where,
+    select: {
+      id: true,
+      odooId: true,
+      reference: true,
+      companyName: true,
+      locationCode: true,
+      sourceStatus: true,
+      windowStart: true,
+      windowEnd: true,
+      createdAt: true,
+    },
+  });
+  rows.sort((left, right) => compareAccessRequestWindows(left, right, now));
+  const counts = await visitorCountMap(
+    ctx.organizationId,
+    rows.map((row) => row.id),
+  );
+  return accessRequestsToCsv(
+    rows.map((row) => {
+      const count = counts.get(row.id);
+      return {
+        reference: row.reference,
+        odooId: row.odooId,
+        companyName: row.companyName,
+        locationCode: row.locationCode,
+        windowStart: row.windowStart?.toISOString() ?? null,
+        windowEnd: row.windowEnd?.toISOString() ?? null,
+        sourceStatus: row.sourceStatus,
+        originalVisitorCount: count?.originalVisitorCount ?? 0,
+        visitorCount: count?.visitorCount ?? 0,
+      };
+    }),
   );
 }
 
@@ -445,6 +506,7 @@ export async function getAccessRequest(
               email: true,
               phone: true,
               company: true,
+              photoUrl: true,
             },
           },
           visit: { select: { status: true } },
@@ -483,6 +545,27 @@ export async function getAccessRequest(
         })
       : Promise.resolve(null),
   ]);
+  const visitorIds = row.requestVisitors.map((link) => link.visitorId);
+  const hseRows = visitorIds.length
+    ? await prisma.hseCompletion.findMany({
+        where: { organizationId: ctx.organizationId, visitorId: { in: visitorIds } },
+        orderBy: { createdAt: "desc" },
+        select: {
+          visitorId: true,
+          status: true,
+          validity: { select: { validUntil: true } },
+        },
+      })
+    : [];
+  const hseByVisitor = new Map<string, { status: string; validUntil: Date | null }>();
+  for (const completion of hseRows) {
+    if (!hseByVisitor.has(completion.visitorId)) {
+      hseByVisitor.set(completion.visitorId, {
+        status: completion.status,
+        validUntil: completion.validity?.validUntil ?? null,
+      });
+    }
+  }
   const invitationEmails = await latestInvitationEmails(
     ctx.organizationId,
     [...preCheckIns.values()]
@@ -499,6 +582,7 @@ export async function getAccessRequest(
       company: link.visitor.company,
       phone: link.visitor.phone,
       email: link.visitor.email,
+      photoUrl: link.visitor.photoUrl,
       visitId: link.visitId,
       visitStatus: link.visit?.status ?? null,
       addedLocally: link.addedLocally,
@@ -534,6 +618,11 @@ export async function getAccessRequest(
         : null,
       qrAvailable: preCheckIn?.qrAvailable ?? false,
       identityStatus: identities.get(visitor.visitorId)?.status ?? "Not started",
+      hseStatus: hseCompliance({
+        status: hseByVisitor.get(visitor.visitorId)?.status ?? null,
+        validUntil: hseByVisitor.get(visitor.visitorId)?.validUntil ?? null,
+        now: arrivalNow,
+      }).label,
     };
   });
 
@@ -543,6 +632,8 @@ export async function getAccessRequest(
     branchId: row.branchId,
     sourceUpdatedAt: toIso(row.sourceUpdatedAt),
     purpose: snapshot?.purpose ?? null,
+    description: snapshot?.description ?? null,
+    areasAccessed: snapshot?.areasAccessed ?? [],
     requestedBy: snapshot?.requestedBy ?? null,
     approvedBy: snapshot?.approvedBy ?? null,
     approvedAutomatically: snapshot?.approvedAutomatically ?? false,

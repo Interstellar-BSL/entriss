@@ -3,42 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
-import {
-  Activity,
-  Building2,
-  Cable,
-  Calendar,
-  ClipboardList,
-  FileText,
-  LayoutDashboard,
-  Monitor,
-  Settings,
-  ShieldCheck,
-  Users,
-  X,
-  type LucideIcon,
-} from "lucide-react";
 
-import { useOrgBranding } from "@/components/providers/org-branding-provider";
+import { RackIcon, RackLogo, RACK_NAV_ICONS } from "@/components/rack-centre/shell/icon";
 import {
   isRackCentreNavActive,
   visibleRackCentreNav,
   type RackCentreNavItem,
 } from "@/lib/rack-centre/navigation";
-
-const ICONS: Record<string, LucideIcon> = {
-  Overview: LayoutDashboard,
-  Visitors: Users,
-  Visits: Calendar,
-  "Access Requests": FileText,
-  "Batch Registration": ClipboardList,
-  "Self Check-In": Monitor,
-  Reception: Building2,
-  "HSE Management": ShieldCheck,
-  "Reports & Analytics": Activity,
-  Integrations: Cable,
-  Settings: Settings,
-};
 
 function NavLink({
   item,
@@ -50,60 +21,56 @@ function NavLink({
   onNavigate?: () => void;
 }) {
   const active = isRackCentreNavActive(pathname, item.href);
-  const Icon = ICONS[item.label] ?? LayoutDashboard;
 
   return (
     <Link
       href={item.href}
       onClick={onNavigate}
-      className={`nav-item${active ? " active" : ""}`}
+      className={active ? "active" : undefined}
     >
-      <Icon size={16} aria-hidden />
+      <RackIcon name={RACK_NAV_ICONS[item.label] ?? "grid"} />
       <span>{item.label}</span>
     </Link>
   );
 }
 
-export function RackCentreSidebar({ onNavigate }: { onNavigate?: () => void }) {
+export function RackCentreSidebar({
+  open = false,
+  onNavigate,
+}: {
+  open?: boolean;
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
   const { data: session } = useSession();
-  const { branding } = useOrgBranding();
   const groups = visibleRackCentreNav(session?.user?.permissions ?? []);
-  const siteName =
-    branding.organizationName?.trim() || session?.user?.organizationName || "Rack Centre";
 
   return (
-    <aside data-app-sidebar className="sidebar">
-      <div className="brand">
-        <div className="brand-mark">R</div>
-        <div className="brand-name">
-          rack<span>centre</span>
-          <small>CONNECTED POSSIBILITIES</small>
-        </div>
+    <aside id="rc-nav-drawer" className={`sidebar${open ? " open" : ""}`} data-app-sidebar>
+      <div className="side-logo">
+        <RackLogo inverse />
         {onNavigate ? (
-          <button type="button" className="top-icon" aria-label="Close menu" onClick={onNavigate}>
-            <X size={18} />
+          <button type="button" className="mobile-close" aria-label="Close menu" onClick={onNavigate}>
+            <RackIcon name="close" />
           </button>
         ) : null}
       </div>
-      <div className="sidebar-inner">
+      <nav>
         {groups.map((group) => (
           <div className="nav-group" key={group.label}>
-            <div className="nav-label">{group.label.toUpperCase()}</div>
+            <span>{group.label.toUpperCase()}</span>
             {group.items.map((item) => (
-              <NavLink
-                key={item.label}
-                item={item}
-                pathname={pathname}
-                onNavigate={onNavigate}
-              />
+              <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} />
             ))}
           </div>
         ))}
-      </div>
-      <div className="sidebar-bottom">
-        <strong>{siteName}</strong>
-        <span>Visitor Management System</span>
+      </nav>
+      <div className="support">
+        <RackIcon name="help" />
+        <span>
+          <strong>Operations support</strong>
+          <small>Ask your site administrator</small>
+        </span>
       </div>
     </aside>
   );

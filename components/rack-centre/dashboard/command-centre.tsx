@@ -1,20 +1,30 @@
 import Link from "next/link";
-import { ArrowRight, ClipboardList, FileText, Monitor, UserRoundPlus } from "lucide-react";
+
+import "./command-centre.css";
 
 import { AccessRequestsWidget } from "@/components/rack-centre/dashboard/access-requests-widget";
 import { ActivityFeed } from "@/components/rack-centre/dashboard/activity-feed";
 import { CommandCentreKpiCards } from "@/components/rack-centre/dashboard/kpi-cards";
+import { RackIcon } from "@/components/rack-centre/shell/icon";
 import { VisitorActivityTrend } from "@/components/rack-centre/dashboard/visitor-activity-trend";
 import { getSessionUser } from "@/lib/auth/session";
 import { getCommandCentreData } from "@/lib/rack-centre/command-centre-data";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 
 const ACTIONS = [
-  { href: "/access-requests", label: "Access Requests", hint: "Open the request list", icon: FileText },
-  { href: "/access-requests/batch", label: "Batch Registration", hint: "Register several visitors", icon: UserRoundPlus },
-  { href: "/reception", label: "Reception", hint: "Desk check-in", icon: Monitor },
-  { href: "/analytics", label: "Reports", hint: "Activity and occupancy", icon: ClipboardList },
+  { href: "/access-requests", label: "Access Requests", icon: "file" },
+  { href: "/access-requests/batch", label: "Batch Registration", icon: "plus" },
+  { href: "/reception", label: "Reception", icon: "reception" },
+  { href: "/analytics", label: "Reports & Analytics", icon: "chart" },
 ];
+
+const today = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "Africa/Lagos",
+});
 
 export async function CommandCentre() {
   const data = await getCommandCentreData();
@@ -29,10 +39,10 @@ export async function CommandCentre() {
 
   return (
     <div className="command-centre">
-      <div className="heading-row">
+      <div className="page-head">
         <div>
-          <h1>What requires attention right now</h1>
-          <p>Active requests, people on site, and the last seven days.</p>
+          <div className="eyebrow">{today.format(new Date())}</div>
+          <h1>Command Centre</h1>
         </div>
       </div>
 
@@ -43,28 +53,25 @@ export async function CommandCentre() {
         includeAccessRequests={data.trend.includeAccessRequests}
       />
 
-      <div className="dashboard-grid">
+      <div className="two-col">
         <AccessRequestsWidget requests={data.requests} note={data.requestsNote} />
         <ActivityFeed items={data.feed} note={data.feedNote} />
       </div>
 
-      <div className="action-grid">
-        {actions.map((action) => {
-          const Icon = action.icon;
-          return (
-            <Link href={action.href} key={action.href} className="action-card">
-              <span className="metric-icon">
-                <Icon size={18} aria-hidden />
-              </span>
+      <section className="quick-actions">
+        <h2>Quick actions</h2>
+        <div>
+          {actions.map((action) => (
+            <Link href={action.href} key={action.href}>
               <span>
-                <strong>{action.label}</strong>
-                <small>{action.hint}</small>
+                <RackIcon name={action.icon} />
               </span>
-              <ArrowRight className="action-arrow" size={16} aria-hidden />
+              <span>{action.label}</span>
+              <RackIcon name="arrow" />
             </Link>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

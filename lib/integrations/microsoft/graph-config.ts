@@ -9,13 +9,7 @@ function readEnv(...keys: string[]): string | undefined {
 }
 
 function maskSecret(value: string | undefined): string {
-  if (!value) {
-    return "(not set)";
-  }
-  if (value.length <= 4) {
-    return "****";
-  }
-  return `${value.slice(0, 2)}****${value.slice(-2)}`;
+  return value ? "(set)" : "(not set)";
 }
 
 export function getGraphTenantId(): string | undefined {

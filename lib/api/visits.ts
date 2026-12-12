@@ -1,5 +1,5 @@
 import type { VisitStatus } from "@prisma/client";
-import { apiFetch, type PaginatedResult } from "@/lib/api/client";
+import { ApiError, apiFetch, type PaginatedResult } from "@/lib/api/client";
 import type { VisitWithRelations } from "@/lib/services/internal/visit-include";
 import {
   detachVisitDetail,
@@ -261,6 +261,111 @@ export function generateVisitQR(visitId: string) {
 
 export function getVisitBadge(visitId: string) {
   return apiFetch<ThermalBadgeData>(`/api/v1/visits/${visitId}/badge`);
+}
+
+export type VisitRegisterCategory = "all" | "onsite" | "expected" | "upcoming" | "completed" | "expired";
+
+export interface VisitRegisterRow {
+  id: string;
+  visitorId: string;
+  firstName: string;
+  lastName: string;
+  photoUrl: string | null;
+  visitor: string;
+  reference: string;
+  company: string;
+  window: string;
+  location: string;
+  status: string;
+  checkedIn: string;
+  checkedOut: string;
+}
+
+export interface VisitRegisterResult {
+  items: VisitRegisterRow[];
+  pagination: { total: number; limit: number; offset: number; hasMore: boolean };
+  counts: Record<VisitRegisterCategory, number>;
+}
+
+export interface ListVisitRegisterParams {
+  category?: VisitRegisterCategory;
+  limit?: number;
+  offset?: number;
+  q?: string;
+  company?: string;
+  location?: string;
+  status?: VisitStatus;
+  dateFrom?: string;
+  dateTo?: string;
+}
+
+export function listVisitRegister(params?: ListVisitRegisterParams) {
+  return apiFetch<VisitRegisterResult>("/api/v1/visits/register", { searchParams: params });
+}
+
+export async function downloadVisitRegister(params?: ListVisitRegisterParams) {
+  const url = new URL("/api/v1/visits/register/export", window.location.origin);
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined && value !== null && value !== "") {
+      url.searchParams.set(key, String(value));
+    }
+  }
+  const response = await fetch(url, { credentials: "include" });
+  if (!response.ok) {
+    throw new ApiError("EXPORT_FAILED", "Could not export visits.", response.status);
+  }
+  const blob = await response.blob();
+  const link = document.createElement("a");
+  const objectUrl = URL.createObjectURL(blob);
+  link.href = objectUrl;
+  link.download = "rack-centre-visits.csv";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
+}
+
+export interface RackCentreVisitDetail {
+  visit: {
+    id: string;
+    status: string;
+    statusLabel: string;
+    purpose: string | null;
+    window: string;
+    location: string;
+    checkedIn: string;
+    checkedOut: string;
+    canCheckIn: boolean;
+    canCheckOut: boolean;
+    qrAvailable: boolean;
+  };
+  visitor: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    company: string | null;
+    photoUrl: string | null;
+    capturedPhotoUrl: string | null;
+  };
+  request: { id: string; reference: string };
+  host: string | null;
+  areas: string[];
+  card: string;
+  accessCard: { number: string; status: string; validity: string | null } | null;
+  fingerprint: string;
+  document: string;
+  qr: {
+    status: "not_issued" | "active" | "expired" | "revoked";
+    expiresLabel: string | null;
+    payload: string | null;
+  };
+  barcode: string | null;
+  steps: Array<{ label: string; detail: string; state: "complete" | "pending" | "warning" | "danger" | "current" }>;
+  timeline: Array<{ id: string; label: string; actor: string; at: string; atLabel: string; outcome: string }>;
+}
+
+export function getRackCentreVisitDetail(visitId: string) {
+  return apiFetch<RackCentreVisitDetail>(`/api/v1/visits/${visitId}/presentation`);
 }
 
 export function getVisitBadgeA4(visitId: string) {

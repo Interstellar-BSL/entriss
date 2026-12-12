@@ -66,32 +66,44 @@ export function HseManagementPage() {
 
   return (
     <RackCentreScreen
-      section="HSE"
-      title="Safety inductions"
+      section="Onsite Operations"
+      title="HSE Management"
       description="Who still needs the site induction, who is current, and who is about to expire."
     >
       <div className="hse-stack">
-        <div className="metrics">
-          <article className="metric-card">
-            <div className="metric-top"><span>Still to complete</span></div>
-            <div className="metric-value">{counts?.pending ?? "—"}</div>
-            <div className="metric-foot"><span>Not started or in progress</span></div>
-          </article>
-          <article className="metric-card">
-            <div className="metric-top"><span>Current</span></div>
-            <div className="metric-value">{counts?.completed ?? "—"}</div>
-            <div className="metric-foot"><span>Completed and still valid</span></div>
-          </article>
-          <article className="metric-card">
-            <div className="metric-top"><span>Expired</span></div>
-            <div className="metric-value">{counts?.expired ?? "—"}</div>
-            <div className="metric-foot"><span>Needs a new induction</span></div>
-          </article>
-          <article className="metric-card">
-            <div className="metric-top"><span>Expiring soon</span></div>
-            <div className="metric-value">{counts?.expiringSoon ?? "—"}</div>
-            <div className="metric-foot"><span>Valid, but close to expiry</span></div>
-          </article>
+        <div className="metrics-grid">
+          <div className="metric">
+            <div className="metric-icon amber"><span /></div>
+            <div>
+              <span>Pending Inductions</span>
+              <strong>{counts?.pending ?? "—"}</strong>
+              <small>Not started or in progress</small>
+            </div>
+          </div>
+          <div className="metric">
+            <div className="metric-icon green"><span /></div>
+            <div>
+              <span>Completed</span>
+              <strong>{counts?.completed ?? "—"}</strong>
+              <small>Completed and still valid</small>
+            </div>
+          </div>
+          <div className="metric">
+            <div className="metric-icon red"><span /></div>
+            <div>
+              <span>Expired</span>
+              <strong>{counts?.expired ?? "—"}</strong>
+              <small>Needs a new induction</small>
+            </div>
+          </div>
+          <div className="metric">
+            <div className="metric-icon"><span /></div>
+            <div>
+              <span>Expiring Soon</span>
+              <strong>{counts?.expiringSoon ?? "—"}</strong>
+              <small>Valid, but close to expiry</small>
+            </div>
+          </div>
         </div>
 
         <section className="panel">

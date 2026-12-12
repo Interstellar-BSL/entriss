@@ -23,11 +23,14 @@ export interface RackCentreNavGroup {
  */
 export const RACK_CENTRE_NAV_GROUPS: RackCentreNavGroup[] = [
   {
-    label: "Main Menu",
+    label: "Overview",
     items: [
-      { label: "Overview", href: "/", implemented: true, permissions: [PERMISSIONS.VISITOR_READ] },
-      { label: "Visitors", href: "/visitors", implemented: true, permissions: [PERMISSIONS.VISITOR_READ] },
-      { label: "Visits", href: "/visits", implemented: true, permissions: [PERMISSIONS.VISITOR_READ] },
+      { label: "Command Centre", href: "/", implemented: true, permissions: [PERMISSIONS.VISITOR_READ] },
+    ],
+  },
+  {
+    label: "Visitor Operations",
+    items: [
       {
         label: "Access Requests",
         href: "/access-requests",
@@ -41,10 +44,12 @@ export const RACK_CENTRE_NAV_GROUPS: RackCentreNavGroup[] = [
         permissions: [PERMISSIONS.ACCESS_REQUEST_READ, PERMISSIONS.VISITOR_CREATE],
         requireAll: true,
       },
+      { label: "Visitors", href: "/visitors", implemented: true, permissions: [PERMISSIONS.VISITOR_READ] },
+      { label: "Visits", href: "/visits", implemented: true, permissions: [PERMISSIONS.VISITOR_READ] },
     ],
   },
   {
-    label: "Operations",
+    label: "Onsite Operations",
     items: [
       {
         label: "Self Check-In",
@@ -66,14 +71,14 @@ export const RACK_CENTRE_NAV_GROUPS: RackCentreNavGroup[] = [
       },
       {
         label: "Check-Out",
-        href: "/kiosk",
-        implemented: false,
+        href: "/check-out",
+        implemented: true,
         permissions: [PERMISSIONS.VISIT_CHECK_OUT, PERMISSIONS.VISITOR_READ],
       },
     ],
   },
   {
-    label: "Insights & System",
+    label: "Insights",
     items: [
       {
         label: "Reports & Analytics",
@@ -81,13 +86,18 @@ export const RACK_CENTRE_NAV_GROUPS: RackCentreNavGroup[] = [
         implemented: true,
         permissions: [PERMISSIONS.VISITOR_READ],
       },
-      { label: "Audit Log", href: "/audit", implemented: true, permissions: [PERMISSIONS.AUDIT_READ] },
+      { label: "Audit Logs", href: "/audit", implemented: true, permissions: [PERMISSIONS.AUDIT_READ] },
       {
         label: "Integrations",
         href: "/integrations",
         implemented: true,
         permissions: [PERMISSIONS.INTEGRATION_READ],
       },
+    ],
+  },
+  {
+    label: "Administration",
+    items: [
       {
         label: "Settings",
         href: "/dashboard/settings",
@@ -138,7 +148,8 @@ const CRUMBS: Array<{ prefix: string; label: string }> = [
   { prefix: "/reception", label: "Reception" },
   { prefix: "/hse", label: "HSE Management" },
   { prefix: "/analytics", label: "Reports & Analytics" },
-  { prefix: "/audit", label: "Audit Log" },
+  { prefix: "/check-out", label: "Check-Out" },
+  { prefix: "/audit", label: "Audit Logs" },
   { prefix: "/integrations", label: "Integrations" },
   { prefix: "/kiosk", label: "Self Check-In" },
   { prefix: "/dashboard/settings", label: "Settings" },

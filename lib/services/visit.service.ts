@@ -12,6 +12,7 @@ import { buildPaginatedResult } from "@/lib/api/pagination";
 import { prisma } from "@/lib/db/client";
 import { assertVisitArrivalAllowed } from "@/lib/rack-centre/access-window.service";
 import { assertHseForCheckIn } from "@/lib/rack-centre/hse.service";
+import { assertIdentityForCheckIn } from "@/lib/rack-centre/identity.service";
 import { publishVisitMovement } from "@/lib/rack-centre/odoo-outbound.service";
 import {
   isRackCentreDataIsolated,
@@ -460,12 +461,25 @@ export async function findVisitByVisitorDetails(
     });
   }
 
+  // A request reference narrows the same visitor match. It never lists every visitor on the request.
+  if (visitorFilters.length === 0) {
+    return [];
+  }
+
   const isolated = await isRackCentreDataIsolated(ctx.organizationId);
   const visits = await prisma.visit.findMany({
     where: {
       organizationId: ctx.organizationId,
       ...rackCentreVisitWhere(isolated),
       ...(criteria.branchId ? { branchId: criteria.branchId } : {}),
+      ...(criteria.reference
+        ? {
+            odooAccessRequest: {
+              organizationId: ctx.organizationId,
+              reference: { equals: criteria.reference, mode: "insensitive" },
+            },
+          }
+        : {}),
       status: criteria.status ?? {
         in: [
           VisitStatus.APPROVED,
@@ -643,6 +657,10 @@ export async function checkInWithVisitId(
       operational: branchConfig.operational,
     }),
   );
+
+  await assertIdentityForCheckIn(ctx, {
+    visitorId: visitDetail.visitorId,
+  });
 
   await assertHseForCheckIn(ctx, {
     visitId: visitDetail.id,

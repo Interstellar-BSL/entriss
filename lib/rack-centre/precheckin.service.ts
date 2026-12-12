@@ -618,10 +618,59 @@ async function revokeActiveRows(
   });
 }
 
+function visitAlreadyRecordedMessage(status: string | null | undefined) {
+  if (status === "CHECKED_IN" || status === "CHECKED_OUT") {
+    return status === "CHECKED_OUT"
+      ? "This visit is already checked out. Another invitation was not sent."
+      : "This visit is already checked in. Another invitation was not sent.";
+  }
+  return null;
+}
+
+function assertInvitationAllowed(status: string | null | undefined) {
+  const message = visitAlreadyRecordedMessage(status);
+  if (message) {
+    throw new ServiceError("VISIT_ALREADY_RECORDED", message);
+  }
+}
+
+async function deliverReplacementLink(
+  ctx: TenantContext,
+  row: { id: string; tokenHash: string; expiresAt: Date },
+  input: { kind: "initial" | "resend"; expiresAt?: Date },
+) {
+  const rawToken = generateInvitationToken();
+  const nextHash = hashInvitationToken(rawToken);
+  const expiresAt = input.expiresAt ?? row.expiresAt;
+  await prisma.preCheckIn.update({
+    where: { id: row.id },
+    data: { tokenHash: nextHash, expiresAt },
+  });
+  const email = await sendPreCheckInInvitationEmail(ctx, {
+    preCheckInId: row.id,
+    token: rawToken,
+    kind: input.kind,
+    tokenReplaced: true,
+  });
+  if (email.status === "failed") {
+    await prisma.preCheckIn.updateMany({
+      where: { id: row.id, tokenHash: nextHash },
+      data: { tokenHash: row.tokenHash, expiresAt: row.expiresAt },
+    });
+    return { expiresAt: row.expiresAt, email };
+  }
+  return { expiresAt, email };
+}
+
 export async function issuePreCheckInInvitation(
   ctx: TenantContext,
   requestId: string,
   requestVisitorId: string,
+  options?: {
+    preservedDraft?: Prisma.InputJsonValue | null;
+    preservedStep?: number;
+    preservedPercent?: number;
+  },
 ) {
   requirePermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ);
   requirePermission(ctx, PERMISSIONS.VISITOR_CREATE);
@@ -644,14 +693,37 @@ export async function issuePreCheckInInvitation(
         select: { reference: true, odooId: true, windowEnd: true },
       },
       visitor: { select: { firstName: true, lastName: true, email: true, phone: true, company: true } },
+      visit: { select: { status: true } },
     },
   });
   if (!link) {
     throw new AccessRequestNotFoundError(requestId);
   }
+  assertInvitationAllowed(link.visit?.status);
+
+  const now = new Date();
+  const latest = await prisma.preCheckIn.findFirst({
+    where: { organizationId: ctx.organizationId, requestVisitorId: link.id },
+    orderBy: { createdAt: "desc" },
+    select: { status: true, revokedAt: true, expiresAt: true, qrExpiresAt: true },
+  });
+  if (latest) {
+    const display = resolveInvitationStatus(latest, now);
+    if (display === "EXPIRED") {
+      throw new ServiceError(
+        "INVITATION_EXPIRED",
+        "This invitation has expired. Send a new invitation from the visitor actions.",
+      );
+    }
+    if (display === "IN_PROGRESS" || display === "COMPLETED") {
+      throw new ServiceError(
+        "INVITATION_ACTIVE",
+        "This visitor already has a valid invitation. It was not replaced.",
+      );
+    }
+  }
 
   const rawToken = generateInvitationToken();
-  const now = new Date();
   const expiresAt = invitationExpiry({ now, windowEnd: link.accessRequest.windowEnd });
   const reference = link.accessRequest.reference || link.accessRequest.odooId;
   const draft: PreCheckInDraft = prefillVisitorProfile(sanitizePreCheckDraft(null, reference), {
@@ -702,9 +774,9 @@ export async function issuePreCheckInInvitation(
         activeKey: link.id,
         expiresAt,
         status: "IN_PROGRESS",
-        currentStep: 0,
-        completionPercentage: completionPercentage(0, false),
-        draftData: asDraftJson(draft),
+        currentStep: options?.preservedStep ?? 0,
+        completionPercentage: options?.preservedPercent ?? completionPercentage(0, false),
+        draftData: options?.preservedDraft ?? asDraftJson(draft),
         lastSavedAt: now,
       },
     });
@@ -736,6 +808,70 @@ export async function resendPreCheckInInvitation(
   ctx: TenantContext,
   requestId: string,
   requestVisitorId: string,
+  options?: { acknowledgeReplacement?: boolean },
+) {
+  requirePermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ);
+  requirePermission(ctx, PERMISSIONS.VISITOR_CREATE);
+  const enabled = await isRackCentrePocEnabled(ctx.organizationId);
+  if (!enabled) {
+    throw new ServiceError(
+      "RACK_CENTRE_DISABLED",
+      "Rack Centre POC is not enabled for this organization",
+    );
+  }
+  if (!options?.acknowledgeReplacement) {
+    throw new ServiceError(
+      "INVITATION_TOKEN_UNAVAILABLE",
+      "The original invitation link is stored only as a hash and cannot be sent again. Confirm a replacement link to continue. Saved registration is kept.",
+    );
+  }
+
+  const link = await prisma.odooRequestVisitor.findFirst({
+    where: {
+      id: requestVisitorId,
+      accessRequestId: requestId,
+      organizationId: ctx.organizationId,
+    },
+    include: { visit: { select: { status: true } } },
+  });
+  if (!link) {
+    throw new AccessRequestNotFoundError(requestId);
+  }
+  assertInvitationAllowed(link.visit?.status);
+
+  const active = await prisma.preCheckIn.findFirst({
+    where: {
+      organizationId: ctx.organizationId,
+      requestVisitorId: link.id,
+      activeKey: link.id,
+      revokedAt: null,
+    },
+    select: { id: true, tokenHash: true, expiresAt: true, status: true, revokedAt: true, qrExpiresAt: true },
+  });
+  if (!active) {
+    throw new ServiceError(
+      "INVITATION_MISSING",
+      "This visitor does not have an invitation to resend.",
+    );
+  }
+  const decision = decideInvitationAccess(active, new Date());
+  if (!decision.ok) {
+    throw new ServiceError(
+      decision.code === "PRECHECK_EXPIRED" ? "INVITATION_EXPIRED" : "INVITATION_UNAVAILABLE",
+      decision.code === "PRECHECK_EXPIRED"
+        ? "This invitation has expired. Send a new invitation instead."
+        : decision.message,
+    );
+  }
+
+  // The raw token is not stored. Replacement is explicit, and the same pre-check-in row keeps its draft, status, and QR.
+  return deliverReplacementLink(ctx, active, { kind: "resend" });
+}
+
+export async function sendNewPreCheckInInvitation(
+  ctx: TenantContext,
+  requestId: string,
+  requestVisitorId: string,
 ) {
   requirePermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ);
   requirePermission(ctx, PERMISSIONS.VISITOR_CREATE);
@@ -753,46 +889,44 @@ export async function resendPreCheckInInvitation(
       accessRequestId: requestId,
       organizationId: ctx.organizationId,
     },
-    select: { id: true },
+    include: {
+      visit: { select: { status: true } },
+      accessRequest: { select: { windowEnd: true } },
+      preCheckIns: { orderBy: { createdAt: "desc" }, take: 1 },
+    },
   });
   if (!link) {
     throw new AccessRequestNotFoundError(requestId);
   }
+  assertInvitationAllowed(link.visit?.status);
 
-  const active = await prisma.preCheckIn.findFirst({
-    where: {
-      organizationId: ctx.organizationId,
-      requestVisitorId: link.id,
-      activeKey: link.id,
-      revokedAt: null,
-    },
-    select: { id: true, tokenHash: true, expiresAt: true },
-  });
-  if (!active) {
+  const latest = link.preCheckIns[0];
+  if (!latest) {
+    return issuePreCheckInInvitation(ctx, requestId, requestVisitorId);
+  }
+  const now = new Date();
+  const display = resolveInvitationStatus(latest, now);
+  if (display === "IN_PROGRESS" || display === "COMPLETED") {
     throw new ServiceError(
-      "INVITATION_MISSING",
-      "This visitor does not have an invitation to resend.",
+      "INVITATION_ACTIVE",
+      "This visitor already has a valid invitation. It was not replaced.",
     );
   }
-
-  const rawToken = generateInvitationToken();
-  const nextHash = hashInvitationToken(rawToken);
-  await prisma.preCheckIn.update({
-    where: { id: active.id },
-    data: { tokenHash: nextHash },
-  });
-  const email = await sendPreCheckInInvitationEmail(ctx, {
-    preCheckInId: active.id,
-    token: rawToken,
-    kind: "resend",
-  });
-  if (email.status === "failed") {
-    await prisma.preCheckIn.updateMany({
-      where: { id: active.id, tokenHash: nextHash },
-      data: { tokenHash: active.tokenHash },
+  if (display === "EXPIRED") {
+    return deliverReplacementLink(ctx, latest, {
+      kind: "initial",
+      expiresAt: invitationExpiry({ now, windowEnd: link.accessRequest.windowEnd }),
     });
   }
-  return { expiresAt: active.expiresAt, email };
+  const preservedDraft =
+    latest.draftData && typeof latest.draftData === "object" && !Array.isArray(latest.draftData)
+      ? (latest.draftData as Prisma.InputJsonValue)
+      : null;
+  return issuePreCheckInInvitation(ctx, requestId, requestVisitorId, {
+    preservedDraft,
+    preservedStep: latest.currentStep,
+    preservedPercent: latest.completionPercentage,
+  });
 }
 
 export async function revokePreCheckInInvitation(

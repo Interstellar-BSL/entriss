@@ -109,11 +109,11 @@ export function UserMenu({
             aria-expanded={open}
             onClick={() => setOpen((value) => !value)}
           >
-            <span className="user-avatar">{initials}</span>
-            <div>
+            <span className="avatar sm">{initials}</span>
+            <span>
               <strong>{displayName}</strong>
               <small>{roleLabel}</small>
-            </div>
+            </span>
             <ChevronDown size={14} aria-hidden />
           </button>
         ) : (

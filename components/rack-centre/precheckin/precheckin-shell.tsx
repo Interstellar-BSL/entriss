@@ -1,26 +1,22 @@
+import { rackCentreFontClass } from "@/components/rack-centre/shell/fonts";
+import { RackLogo } from "@/components/rack-centre/shell/icon";
+
 import "@/components/rack-centre/shell/prototype.css";
+import "@/components/rack-centre/shell/figma.css";
+import "@/components/rack-centre/shell/figma-bridge.css";
 
 export function PreCheckInShell({ children }: { children: React.ReactNode }) {
-  const year = new Date().getFullYear();
-
   return (
-    <div data-product="rack-centre" className="app" style={{ display: "block", height: "auto", overflow: "auto" }}>
-      <header className="visitor-top">
-        <div className="brand" style={{ border: 0, height: "auto", padding: 0 }}>
-          <div className="brand-mark">R</div>
-          <div className="brand-name">
-            rack<span>centre</span>
-            <small>CONNECTED POSSIBILITIES</small>
-          </div>
+    <div data-product="rack-centre" className={`${rackCentreFontClass} portal-shell`}>
+      <header className="portal-header">
+        <RackLogo />
+        <div>
+          <span className="secure-label">Secure registration</span>
         </div>
-        <span style={{ fontSize: 11, color: "#9db4c9" }}>Visitor pre-check-in</span>
       </header>
-      <main className="content">{children}</main>
-      <footer className="app-footer">
-        <span>© {year} Rack Centre. All rights reserved.</span>
-        <span>
-          Visitor Management System <span className="footer-dot">·</span> v1.0
-        </span>
+      {children}
+      <footer className="portal-footer">
+        Rack Centre · Secure visitor registration <span>Privacy · Help</span>
       </footer>
     </div>
   );

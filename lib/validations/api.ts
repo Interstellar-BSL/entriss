@@ -12,6 +12,42 @@ export const listVisitorsQuerySchema = paginationQuerySchema.extend({
   search: z.string().trim().min(1).max(200).optional(),
 });
 
+export const visitorDirectoryQuerySchema = paginationQuerySchema.extend({
+  q: z.string().trim().min(1).max(200).optional(),
+  name: z.string().trim().min(1).max(200).optional(),
+  company: z.string().trim().min(1).max(200).optional(),
+  identity: z
+    .enum(["Not started", "Pending", "Verified", "Failed", "Manual review"])
+    .optional(),
+  hse: z
+    .enum(["Not started", "Pending", "Valid", "Expiring soon", "Expired"])
+    .optional(),
+  dateFrom: z.coerce.date().optional(),
+  dateTo: z.coerce.date().optional(),
+});
+
+export const visitRegisterQuerySchema = paginationQuerySchema.extend({
+  category: z.enum(["all", "onsite", "expected", "upcoming", "completed", "expired"]).default("all"),
+  q: z.string().trim().min(1).max(200).optional(),
+  company: z.string().trim().min(1).max(200).optional(),
+  location: z.string().trim().min(1).max(200).optional(),
+  status: z.enum(["PENDING", "APPROVED", "CHECKED_IN", "CHECKED_OUT", "REJECTED", "CANCELLED"]).optional(),
+  dateFrom: z.coerce.date().optional(),
+  dateTo: z.coerce.date().optional(),
+});
+
+export const receptionQueueQuerySchema = paginationQuerySchema.extend({
+  view: z.enum(["awaiting", "expected", "onsite"]).default("awaiting"),
+  q: z.string().trim().min(1).max(200).optional(),
+  identity: z.enum(["Not started", "Pending", "Verified", "Failed", "Manual review"]).optional(),
+  hse: z.enum(["Not started", "Pending", "Valid", "Expiring soon", "Expired"]).optional(),
+  fingerprint: z.enum(["Not available", "Not enrolled", "Enrolled"]).optional(),
+  arrival: z.enum(["arrived", "expected", "awaiting", "onsite"]).optional(),
+  location: z.string().trim().min(1).max(200).optional(),
+  arrivalDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(9),
+});
+
 export const listVisitsQuerySchema = paginationQuerySchema.extend({
   status: z.enum(VisitStatus).optional(),
   branchId: z.string().min(1).optional(),
@@ -84,6 +120,25 @@ export function parseListVisitorsQuery(url: URL) {
   });
 }
 
+function presentQuery(url: URL, key: string) {
+  const value = url.searchParams.get(key)?.trim();
+  return value ? value : undefined;
+}
+
+export function parseVisitorDirectoryQuery(url: URL) {
+  return visitorDirectoryQuerySchema.parse({
+    limit: url.searchParams.get("limit") ?? undefined,
+    offset: url.searchParams.get("offset") ?? undefined,
+    q: presentQuery(url, "q"),
+    name: presentQuery(url, "name"),
+    company: presentQuery(url, "company"),
+    identity: presentQuery(url, "identity"),
+    hse: presentQuery(url, "hse"),
+    dateFrom: presentQuery(url, "dateFrom"),
+    dateTo: presentQuery(url, "dateTo"),
+  });
+}
+
 export function parseResolveVisitorIdentityQuery(url: URL) {
   return resolveVisitorIdentityQuerySchema.parse({
     email: url.searchParams.get("email") ?? undefined,
@@ -101,6 +156,35 @@ export function parseListVisitsQuery(url: URL) {
     hostMemberId: url.searchParams.get("hostMemberId") ?? undefined,
     dateFrom: url.searchParams.get("dateFrom") ?? undefined,
     dateTo: url.searchParams.get("dateTo") ?? undefined,
+  });
+}
+
+export function parseReceptionQueueQuery(url: URL) {
+  return receptionQueueQuerySchema.parse({
+    limit: url.searchParams.get("limit") ?? undefined,
+    offset: url.searchParams.get("offset") ?? undefined,
+    view: presentQuery(url, "view"),
+    q: presentQuery(url, "q"),
+    identity: presentQuery(url, "identity"),
+    hse: presentQuery(url, "hse"),
+    fingerprint: presentQuery(url, "fingerprint"),
+    arrival: presentQuery(url, "arrival"),
+    location: presentQuery(url, "location"),
+    arrivalDate: presentQuery(url, "arrivalDate"),
+  });
+}
+
+export function parseVisitRegisterQuery(url: URL) {
+  return visitRegisterQuerySchema.parse({
+    limit: url.searchParams.get("limit") ?? undefined,
+    offset: url.searchParams.get("offset") ?? undefined,
+    category: presentQuery(url, "category"),
+    q: presentQuery(url, "q"),
+    company: presentQuery(url, "company"),
+    location: presentQuery(url, "location"),
+    status: presentQuery(url, "status"),
+    dateFrom: presentQuery(url, "dateFrom"),
+    dateTo: presentQuery(url, "dateTo"),
   });
 }
 

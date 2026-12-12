@@ -1,4 +1,5 @@
 import { PRECHECK_STEPS } from "@/components/rack-centre/precheckin/types";
+import { RackIcon } from "@/components/rack-centre/shell/icon";
 
 export function PreCheckInStepper({
   step,
@@ -8,17 +9,17 @@ export function PreCheckInStepper({
   submitted: boolean;
 }) {
   return (
-    <aside className="panel content-card">
-      <h2>Your progress</h2>
-      <p>Saved for this invitation, including on another device.</p>
-      <div className="step-list">
-        {PRECHECK_STEPS.map((item, index) => (
-          <div className={`step ${index === step || (submitted && index === 4) ? "active" : ""}`} key={item.id}>
-            <span>{index + 1}</span>
-            {item.title}
+    <div className="portal-stepper" aria-label="Registration progress">
+      {PRECHECK_STEPS.map((item, index) => {
+        const done = submitted || index < step;
+        const active = !submitted && index === step;
+        return (
+          <div className={`${done ? "done" : ""} ${active ? "active" : ""}`.trim()} key={item.id}>
+            <span>{done ? <RackIcon name="check" size={13} /> : index + 1}</span>
+            <small>{item.title}</small>
           </div>
-        ))}
-      </div>
-    </aside>
+        );
+      })}
+    </div>
   );
 }

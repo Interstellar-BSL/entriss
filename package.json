@@ -8,8 +8,11 @@
     "build": "next build",
     "start": "node standalone/server.js",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test \"lib/**/*.test.ts\" \"lib/rack-centre/**/*.test.ts\" \"lib/kiosk/**/*.test.ts\"",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:reset": "prisma migrate reset"
   },

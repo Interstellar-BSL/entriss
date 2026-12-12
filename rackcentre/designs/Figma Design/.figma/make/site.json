@@ -1,0 +1,10 @@
+{
+  "description": "A secure visitor management system for Rack Centre staff and guests, streamlining pre-check-in, identity and safety verification, reception, and onsite access.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

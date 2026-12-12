@@ -195,6 +195,7 @@ export async function addVisitorToAccessRequest(
       reason: input.reason,
       designation: blankToNull(input.designation),
       reusedProfile: Boolean(existing),
+      operatorConfirmed: input.operatorConfirmed,
     },
   });
   invalidateAnalyticsOnVisitChange(ctx.organizationId);
