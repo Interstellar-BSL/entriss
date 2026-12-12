@@ -24,6 +24,15 @@ export const addBatchVisitorSchema = z.object({
 
 export type AddBatchVisitorInput = z.infer<typeof addBatchVisitorSchema>;
 
+/** Matches the batch add check: a missing end, or an end that is still ahead. */
+export function isInsideAccessWindow(windowEnd: string | Date | null, now: Date): boolean {
+  if (!windowEnd) {
+    return true;
+  }
+  const end = windowEnd instanceof Date ? windowEnd : new Date(windowEnd);
+  return Number.isFinite(end.getTime()) && end.getTime() >= now.getTime();
+}
+
 export function splitVisitorName(fullName: string): { firstName: string; lastName: string } | null {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
   if (parts.length < 2) {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { signIn } from "next-auth/react";
+import { getSession, signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
@@ -74,7 +74,8 @@ function SetupPasswordContent() {
         return;
       }
 
-      window.location.assign("/dashboard");
+      const session = await getSession();
+      router.replace(session?.user?.id ? "/dashboard" : "/login");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to set password");
       setSubmitting(false);

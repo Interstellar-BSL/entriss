@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { signIn } from "next-auth/react";
-import { useSearchParams } from "next/navigation";
+import { getSession, signIn } from "next-auth/react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { resolvePostLoginPath } from "@/lib/auth/post-login-path";
 
 export function LoginForm() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = resolvePostLoginPath(searchParams.get("callbackUrl"));
   const resetSuccess = searchParams.get("reset") === "success";
@@ -49,12 +50,17 @@ export function LoginForm() {
         return;
       }
 
-      // The session cookie is set before signIn resolves. A full document
-      // load sends that cookie on the next request. Client router.push plus
-      // router.refresh re-renders this page, which redirects while the URL
-      // stays on /login and leaves only the auth background.
+      const session = await getSession();
+      if (!session?.user?.id) {
+        setError("Sign-in could not start your session. Please try again.");
+        return;
+      }
+
+      // The session cookie and the client session are both ready.
+      // router.refresh() on this page used to throw a server redirect and
+      // leave only the login background. Replace the route once the session exists.
       leaving = true;
-      window.location.assign(callbackUrl);
+      router.replace(callbackUrl);
     } catch {
       setError("Sign in failed. Please try again.");
     } finally {

@@ -230,10 +230,32 @@ export async function listAccessRequests(
       : {}),
   };
 
+  const narrowed: Prisma.OdooAccessRequestWhereInput[] = [];
+  if (query.eligible === "open") {
+    narrowed.push({
+      OR: [{ windowEnd: null }, { windowEnd: { gte: new Date() } }],
+    });
+  }
+  if (query.q) {
+    narrowed.push({
+      OR: [
+        { reference: { contains: query.q, mode: "insensitive" } },
+        { companyName: { contains: query.q, mode: "insensitive" } },
+        { odooId: { contains: query.q, mode: "insensitive" } },
+      ],
+    });
+  }
+  if (narrowed.length > 0) {
+    where.AND = narrowed;
+  }
+
   const [rows, total] = await Promise.all([
     prisma.odooAccessRequest.findMany({
       where,
-      orderBy: [{ createdAt: "desc" }],
+      orderBy:
+        query.eligible === "open"
+          ? [{ windowEnd: { sort: "asc", nulls: "last" } }]
+          : [{ createdAt: "desc" }],
       skip: query.offset,
       take: query.limit,
       include: {

@@ -1,11 +1,24 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { decideBatchDuplicate, splitVisitorName } from "./batch-registration";
+import {
+  decideBatchDuplicate,
+  isInsideAccessWindow,
+  splitVisitorName,
+} from "./batch-registration";
 
 const now = new Date("2026-12-10T10:00:00.000Z");
 const open = new Date("2026-12-20T10:00:00.000Z");
 const closed = new Date("2026-12-01T10:00:00.000Z");
+
+describe("isInsideAccessWindow", () => {
+  it("keeps an open window and rejects one that has ended", () => {
+    assert.equal(isInsideAccessWindow(null, now), true);
+    assert.equal(isInsideAccessWindow(open, now), true);
+    assert.equal(isInsideAccessWindow(closed, now), false);
+    assert.equal(isInsideAccessWindow(open.toISOString(), now), true);
+  });
+});
 
 describe("splitVisitorName", () => {
   it("requires a first and last name", () => {

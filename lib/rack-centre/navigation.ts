@@ -27,6 +27,7 @@ export const RACK_CENTRE_NAV_GROUPS: RackCentreNavGroup[] = [
     items: [
       { label: "Overview", href: "/", implemented: true, permissions: [PERMISSIONS.VISITOR_READ] },
       { label: "Visitors", href: "/visitors", implemented: true, permissions: [PERMISSIONS.VISITOR_READ] },
+      { label: "Visits", href: "/visits", implemented: true, permissions: [PERMISSIONS.VISITOR_READ] },
       {
         label: "Access Requests",
         href: "/access-requests",

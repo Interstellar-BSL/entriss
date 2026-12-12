@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { ChevronRight, Menu, Search } from "lucide-react";
@@ -9,7 +9,15 @@ import { UserMenu } from "@/components/layout/user-menu";
 import { Notifications } from "@/components/notifications/notification-bell";
 import { rackCentreCrumb } from "@/lib/rack-centre/navigation";
 
-export function RackCentreTopbar({ onMenuClick }: { onMenuClick?: () => void }) {
+export function RackCentreTopbar({
+  onMenuClick,
+  menuOpen = false,
+  menuButtonRef,
+}: {
+  onMenuClick?: () => void;
+  menuOpen?: boolean;
+  menuButtonRef?: RefObject<HTMLButtonElement | null>;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const { data: session } = useSession();
@@ -27,16 +35,25 @@ export function RackCentreTopbar({ onMenuClick }: { onMenuClick?: () => void }) 
     <header className="topbar">
       <div className="crumb">
         <button
+          ref={menuButtonRef}
           type="button"
           className="top-icon menu-toggle"
           aria-label="Open menu"
+          aria-expanded={menuOpen}
+          aria-controls="rc-nav-drawer"
           onClick={onMenuClick}
         >
           <Menu size={20} />
         </button>
-        <span>{workspace}</span>
-        <ChevronRight size={13} aria-hidden />
-        <strong>{crumb}</strong>
+        <span className="mobile-brand" aria-hidden>
+          <span className="brand-mark">R</span>
+          <span className="brand-name">
+            rack<span>centre</span>
+          </span>
+        </span>
+        <span className="crumb-context">{workspace}</span>
+        <ChevronRight className="crumb-context" size={13} aria-hidden />
+        <strong className="crumb-title">{crumb}</strong>
       </div>
       <div className="top-actions">
         <form className="search-box" onSubmit={submitSearch}>

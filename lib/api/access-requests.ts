@@ -13,6 +13,8 @@ export type ListAccessRequestsParams = {
   organization?: string;
   dateFrom?: string;
   dateTo?: string;
+  q?: string;
+  eligible?: "open";
 };
 
 export function listAccessRequests(params?: ListAccessRequestsParams) {

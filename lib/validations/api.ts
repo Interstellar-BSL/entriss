@@ -26,6 +26,10 @@ export const listAccessRequestsQuerySchema = paginationQuerySchema.extend({
   organization: z.string().trim().min(1).max(255).optional(),
   dateFrom: z.coerce.date().optional(),
   dateTo: z.coerce.date().optional(),
+  /** Reference, company, or Odoo id. Used by the batch request picker. */
+  q: z.string().trim().min(1).max(100).optional(),
+  /** `open` keeps requests whose access window has not ended. */
+  eligible: z.enum(["open"]).optional(),
 });
 
 export const createVisitorRequestSchema = staffCreateVisitorRequestSchema;
@@ -105,6 +109,8 @@ export function parseListAccessRequestsQuery(url: URL) {
     organization: url.searchParams.get("organization") ?? undefined,
     dateFrom: url.searchParams.get("dateFrom") ?? undefined,
     dateTo: url.searchParams.get("dateTo") ?? undefined,
+    q: url.searchParams.get("q") || undefined,
+    eligible: url.searchParams.get("eligible") || undefined,
   });
 }
 

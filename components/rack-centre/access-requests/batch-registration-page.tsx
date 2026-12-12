@@ -2,14 +2,13 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
+import { ApprovedRequestPicker } from "@/components/rack-centre/access-requests/approved-request-picker";
 import { RackCentreScreen } from "@/components/rack-centre/screen";
 import { ApiError } from "@/lib/api/client";
 import {
   addAccessRequestVisitor,
-  getAccessRequest,
-  listAccessRequests,
   type AccessRequestSummary,
 } from "@/lib/api/access-requests";
 
@@ -35,34 +34,12 @@ const EMPTY = {
 export function BatchRegistrationPage() {
   const searchParams = useSearchParams();
   const requestedId = searchParams.get("request") ?? "";
-  const [requests, setRequests] = useState<AccessRequestSummary[]>([]);
-  const [loading, setLoading] = useState(true);
   const [requestId, setRequestId] = useState(requestedId);
+  const [selected, setSelected] = useState<AccessRequestSummary | null>(null);
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState<AddedVisitor | null>(null);
-
-  useEffect(() => {
-    const now = Date.now();
-    const open = (item: AccessRequestSummary) =>
-      !item.windowEnd || new Date(item.windowEnd).getTime() >= now;
-    void Promise.all([
-      listAccessRequests({ limit: 100 }),
-      requestedId
-        ? getAccessRequest(requestedId).catch(() => null)
-        : Promise.resolve(null),
-    ])
-      .then(([result, detail]) => {
-        const items = result.items.filter(open);
-        if (detail && open(detail.accessRequest) && !items.some((item) => item.id === detail.accessRequest.id)) {
-          items.unshift(detail.accessRequest);
-        }
-        setRequests(items);
-      })
-      .catch(() => setRequests([]))
-      .finally(() => setLoading(false));
-  }, [requestedId]);
 
   useEffect(() => {
     if (requestedId) {
@@ -70,10 +47,6 @@ export function BatchRegistrationPage() {
     }
   }, [requestedId]);
 
-  const selected = useMemo(
-    () => requests.find((item) => item.id === requestId) ?? null,
-    [requests, requestId],
-  );
   const summary = added
     ? {
         reference: added.reference,
@@ -135,16 +108,14 @@ export function BatchRegistrationPage() {
           : "The invitation could not be created.",
       });
       setForm(EMPTY);
-      setRequests((current) =>
-        current.map((item) =>
-          item.id === requestId
-            ? {
-                ...item,
-                originalVisitorCount: visitor.originalVisitorCount,
-                visitorCount: visitor.visitorCount,
-              }
-            : item,
-        ),
+      setSelected((current) =>
+        current && current.id === requestId
+          ? {
+              ...current,
+              originalVisitorCount: visitor.originalVisitorCount,
+              visitorCount: visitor.visitorCount,
+            }
+          : current,
       );
     } catch (err) {
       setErrors([
@@ -193,22 +164,14 @@ export function BatchRegistrationPage() {
           ) : (
             <form onSubmit={(event) => void submit(event)}>
               <div className="form-grid">
-                <label className="field">
-                  Approved request
-                  <select
-                    value={requestId}
-                    onChange={(event) => setRequestId(event.target.value)}
-                    disabled={loading}
-                  >
-                    <option value="">Select an approved request</option>
-                    {requests.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {(item.reference || item.odooId) +
-                          (item.companyName ? ` · ${item.companyName}` : "")}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <ApprovedRequestPicker
+                  value={requestId}
+                  pinnedId={requestedId}
+                  onChange={(request) => {
+                    setRequestId(request?.id ?? "");
+                    setSelected(request);
+                  }}
+                />
                 <label className="field">
                   Full name
                   <input

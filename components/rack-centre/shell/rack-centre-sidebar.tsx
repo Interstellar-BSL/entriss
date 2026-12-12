@@ -7,6 +7,7 @@ import {
   Activity,
   Building2,
   Cable,
+  Calendar,
   ClipboardList,
   FileText,
   LayoutDashboard,
@@ -28,6 +29,7 @@ import {
 const ICONS: Record<string, LucideIcon> = {
   Overview: LayoutDashboard,
   Visitors: Users,
+  Visits: Calendar,
   "Access Requests": FileText,
   "Batch Registration": ClipboardList,
   "Self Check-In": Monitor,

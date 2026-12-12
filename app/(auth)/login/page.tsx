@@ -1,8 +1,8 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
 
 import { AuthGlassCard, AuthPageHeader } from "@/components/auth/auth-shell";
 import { LoginForm } from "@/components/auth/login-form";
+import { WorkspaceHandoff } from "@/components/auth/workspace-handoff";
 import { LoadingState } from "@/components/shared/loading-state";
 import { getSessionUser } from "@/lib/auth/session";
 
@@ -10,7 +10,15 @@ export default async function LoginPage() {
   const user = await getSessionUser();
 
   if (user) {
-    redirect("/");
+    return (
+      <div className="mx-auto w-full max-w-sm">
+        <AuthGlassCard>
+          <Suspense fallback={<LoadingState label="Opening your workspace…" />}>
+            <WorkspaceHandoff />
+          </Suspense>
+        </AuthGlassCard>
+      </div>
+    );
   }
 
   return (

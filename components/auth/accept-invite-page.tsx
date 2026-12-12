@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { signIn } from "next-auth/react";
+import { getSession, signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
@@ -69,9 +69,13 @@ function AcceptInviteContent() {
         return;
       }
 
-      window.location.assign(
-        result.organizationStatus === "APPROVED" ? "/dashboard" : "/request-access",
-      );
+      const session = await getSession();
+      if (!session?.user?.id) {
+        router.replace("/login");
+        return;
+      }
+
+      router.replace(result.organizationStatus === "APPROVED" ? "/dashboard" : "/request-access");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to accept invitation");
       setSubmitting(false);
