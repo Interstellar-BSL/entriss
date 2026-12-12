@@ -205,6 +205,41 @@ function toSyncRun(run: {
   ];
 }
 
+function accessRequestPhase(
+  row: { windowStart: Date | null; windowEnd: Date | null },
+  now: Date,
+) {
+  if (row.windowEnd && row.windowEnd < now) {
+    return 2;
+  }
+  if (row.windowStart && row.windowStart > now) {
+    return 1;
+  }
+  return 0;
+}
+
+function compareAccessRequestWindows(
+  left: { windowStart: Date | null; windowEnd: Date | null; createdAt: Date },
+  right: { windowStart: Date | null; windowEnd: Date | null; createdAt: Date },
+  now: Date,
+) {
+  const phase = accessRequestPhase(left, now) - accessRequestPhase(right, now);
+  if (phase !== 0) {
+    return phase;
+  }
+  const group = accessRequestPhase(left, now);
+  if (group === 0) {
+    const leftEnd = left.windowEnd?.getTime() ?? Number.POSITIVE_INFINITY;
+    const rightEnd = right.windowEnd?.getTime() ?? Number.POSITIVE_INFINITY;
+    return leftEnd - rightEnd;
+  }
+  if (group === 1) {
+    return (left.windowStart?.getTime() ?? 0) - (right.windowStart?.getTime() ?? 0);
+  }
+  const byEnd = (right.windowEnd?.getTime() ?? 0) - (left.windowEnd?.getTime() ?? 0);
+  return byEnd !== 0 ? byEnd : right.createdAt.getTime() - left.createdAt.getTime();
+}
+
 export async function listAccessRequests(
   ctx: TenantContext,
   query: ListAccessRequestsQuery,
@@ -245,23 +280,72 @@ export async function listAccessRequests(
       ],
     });
   }
+  const now = new Date();
+  if (query.phase === "expired") {
+    narrowed.push({ windowEnd: { lt: now } });
+  } else if (query.phase === "upcoming") {
+    narrowed.push({ windowStart: { gt: now } });
+  } else if (query.phase === "active") {
+    narrowed.push({
+      AND: [
+        { OR: [{ windowEnd: null }, { windowEnd: { gte: now } }] },
+        { OR: [{ windowStart: null }, { windowStart: { lte: now } }] },
+      ],
+    });
+  }
+  if (query.location) {
+    where.locationCode = { contains: query.location, mode: "insensitive" };
+  }
   if (narrowed.length > 0) {
     where.AND = narrowed;
+  }
+
+  const requestInclude = {
+    _count: { select: { requestVisitors: true } },
+    lastSyncRun: { select: syncRunSelect },
+  } as const;
+
+  if (query.eligible !== "open") {
+    const ranked = await prisma.odooAccessRequest.findMany({
+      where,
+      select: {
+        id: true,
+        windowStart: true,
+        windowEnd: true,
+        createdAt: true,
+      },
+    });
+    ranked.sort((left, right) => compareAccessRequestWindows(left, right, now));
+    const pageIds = ranked
+      .slice(query.offset, query.offset + query.limit)
+      .map((row) => row.id);
+    const rows = pageIds.length
+      ? await prisma.odooAccessRequest.findMany({
+          where: { id: { in: pageIds } },
+          include: requestInclude,
+        })
+      : [];
+    const order = new Map(pageIds.map((id, index) => [id, index]));
+    rows.sort((left, right) => (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0));
+    const counts = await visitorCountMap(
+      ctx.organizationId,
+      rows.map((row) => row.id),
+    );
+    return buildPaginatedResult(
+      rows.map((row) => toSummary({ ...row, ...counts.get(row.id) })),
+      ranked.length,
+      query.limit,
+      query.offset,
+    );
   }
 
   const [rows, total] = await Promise.all([
     prisma.odooAccessRequest.findMany({
       where,
-      orderBy:
-        query.eligible === "open"
-          ? [{ windowEnd: { sort: "asc", nulls: "last" } }]
-          : [{ createdAt: "desc" }],
+      orderBy: [{ windowEnd: { sort: "asc", nulls: "last" } }],
       skip: query.offset,
       take: query.limit,
-      include: {
-        _count: { select: { requestVisitors: true } },
-        lastSyncRun: { select: syncRunSelect },
-      },
+      include: requestInclude,
     }),
     prisma.odooAccessRequest.count({ where }),
   ]);

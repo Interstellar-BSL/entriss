@@ -30,6 +30,9 @@ export const listAccessRequestsQuerySchema = paginationQuerySchema.extend({
   q: z.string().trim().min(1).max(100).optional(),
   /** `open` keeps requests whose access window has not ended. */
   eligible: z.enum(["open"]).optional(),
+  /** Operational window: in progress, not started, or already ended. */
+  phase: z.enum(["active", "upcoming", "expired"]).optional(),
+  location: z.string().trim().min(1).max(20).optional(),
 });
 
 export const createVisitorRequestSchema = staffCreateVisitorRequestSchema;
@@ -111,6 +114,8 @@ export function parseListAccessRequestsQuery(url: URL) {
     dateTo: url.searchParams.get("dateTo") ?? undefined,
     q: url.searchParams.get("q") || undefined,
     eligible: url.searchParams.get("eligible") || undefined,
+    phase: url.searchParams.get("phase") || undefined,
+    location: url.searchParams.get("location") || undefined,
   });
 }
 

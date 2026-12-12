@@ -108,7 +108,7 @@ export function SettingsPage() {
                 </button>
               ))}
           </nav>
-          <section className="panel settings-detail">
+          <section id="settings-detail" className="panel settings-detail">
             <div key={rackSection} className="rc-panel-swap">
             {rackSection === "account" ? <AccountSecurityPanel /> : null}
             {rackSection === "organization" ? <OrgSettingsForm canEdit={canEditOrg} /> : null}

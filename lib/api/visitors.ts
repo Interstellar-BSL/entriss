@@ -204,6 +204,7 @@ export interface VisitorPreCheckInItem {
   completionPercentage: number;
   completedAt: string | null;
   qrAvailable: boolean;
+  devices: string | null;
 }
 
 export async function getVisitorPreCheckIns(visitorId: string) {

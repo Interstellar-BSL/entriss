@@ -831,6 +831,19 @@ export interface VisitorPreCheckInStatus {
   completionPercentage: number;
   completedAt: string | null;
   qrAvailable: boolean;
+  devices: string | null;
+}
+
+function declaredDevices(draft: unknown) {
+  if (!draft || typeof draft !== "object" || Array.isArray(draft)) {
+    return null;
+  }
+  const value = (draft as { devices?: unknown }).devices;
+  if (typeof value !== "string") {
+    return null;
+  }
+  const trimmed = value.trim().slice(0, 500);
+  return trimmed || null;
 }
 
 export async function listVisitorPreCheckIns(
@@ -871,6 +884,7 @@ export async function listVisitorPreCheckIns(
         completionPercentage: 0,
         completedAt: null,
         qrAvailable: false,
+        devices: null,
       };
     }
     return {
@@ -881,6 +895,7 @@ export async function listVisitorPreCheckIns(
       completionPercentage: row.completionPercentage,
       completedAt: row.completedAt?.toISOString() ?? null,
       qrAvailable: qrIsAvailable(row, now),
+      devices: declaredDevices(row.draftData),
     };
   });
 }
@@ -916,6 +931,7 @@ export async function preCheckInStatusByRequestVisitor(
       completionPercentage: row.completionPercentage,
       completedAt: row.completedAt?.toISOString() ?? null,
       qrAvailable: qrIsAvailable(row, now),
+      devices: declaredDevices(row.draftData),
     });
   }
   return map;

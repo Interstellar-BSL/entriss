@@ -344,7 +344,9 @@ export async function listVisitors(
   const [items, total] = await Promise.all([
     prisma.visitor.findMany({
       where,
-      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+      orderBy: isolated
+        ? [{ updatedAt: "desc" }, { lastName: "asc" }]
+        : [{ lastName: "asc" }, { firstName: "asc" }],
       take: limit,
       skip: offset,
     }),

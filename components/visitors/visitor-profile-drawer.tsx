@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ActivityViewer } from "@/components/activity/activity-viewer";
 import { Drawer } from "@/components/ui/drawer";
 import { VisitorPreCheckInStatus } from "@/components/rack-centre/precheckin/visitor-precheck-status";
-import { PrototypeBadge, useRackCentreVisual } from "@/components/rack-centre/visual";
+import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { Visitor360Overview } from "@/components/visitors/visitor-360-overview";
 import { VisitorDocumentsPanel } from "@/components/visitors/visitor-documents-panel";
 import { VisitorIdentityPanel } from "@/components/visitors/visitor-identity-panel";
@@ -19,10 +19,13 @@ import { apiFetch } from "@/lib/api/client";
 import { listHse, type HseRecord } from "@/lib/api/hse";
 import { formatDisplayDateTime } from "@/lib/datetime/display";
 import { listVisits } from "@/lib/api/visits";
+import type { VisitWithRelations } from "@/lib/services/internal/visit-include";
 import {
   getVisitorInsights,
+  getVisitorPreCheckIns,
   getVisitorTags,
   type VisitorInsightsData,
+  type VisitorPreCheckInItem,
   type VisitorRecord,
 } from "@/lib/api/visitors";
 import type { VisitorTag } from "@/lib/visitors/tags";
@@ -68,6 +71,11 @@ export function VisitorProfileDrawer({
     reference: string | null;
     checkedAt: string | null;
   } | null>(null);
+  const [rackTab, setRackTab] = useState<
+    "overview" | "visits" | "compliance" | "devices" | "activity"
+  >("overview");
+  const [visitHistory, setVisitHistory] = useState<VisitWithRelations[]>([]);
+  const [preCheckIns, setPreCheckIns] = useState<VisitorPreCheckInItem[]>([]);
 
   useEffect(() => {
     if (!visitor || !open) {
@@ -76,6 +84,7 @@ export function VisitorProfileDrawer({
 
     const visitorId = visitor.id;
     setTab("overview");
+    setRackTab("overview");
     let cancelled = false;
 
     async function loadOverviewData() {
@@ -144,6 +153,28 @@ export function VisitorProfileDrawer({
             setHseHistory([]);
           }
         });
+      void listVisits({ visitorId, limit: 20 })
+        .then((result) => {
+          if (!cancelled) {
+            setVisitHistory(result.items);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setVisitHistory([]);
+          }
+        });
+      void getVisitorPreCheckIns(visitorId)
+        .then((result) => {
+          if (!cancelled) {
+            setPreCheckIns(result.items);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setPreCheckIns([]);
+          }
+        });
     } else {
       setHseHistory([]);
       setIdentity(null);
@@ -195,126 +226,161 @@ export function VisitorProfileDrawer({
                 </span>
               </div>
             </div>
-            <div className="visitor-actions">
-              <Link href={`/visits?q=${visitQuery}`} className="primary-btn">
-                Visit history
-              </Link>
-            </div>
+            <p>
+              {[visitor.email, visitor.phone].filter(Boolean).join(" · ") || "No email or phone"}
+            </p>
           </section>
-          <section className="panel visit-facts">
-            <h3>Contact</h3>
-            <dl className="rc-fields">
-              {visitor.email ? (
-                <div>
-                  <dt>Email</dt>
-                  <dd>{visitor.email}</dd>
-                </div>
-              ) : null}
-              {visitor.phone ? (
-                <div>
-                  <dt>Phone</dt>
-                  <dd>{visitor.phone}</dd>
-                </div>
-              ) : null}
-              <div>
-                <dt>Profile</dt>
-                <dd>{visitor.isActive === false ? "Inactive" : "Active"}</dd>
-              </div>
-            </dl>
-          </section>
-
-          <div className="rc-readiness">
-            <article className="metric-card rc-status-fact">
-              <span>Presence</span>
-              <PrototypeBadge>{isCheckedIn ? "On site" : "Away"}</PrototypeBadge>
-              <p>{isCheckedIn ? "A visit is checked in" : "No open check-in"}</p>
-            </article>
-            <article className="metric-card rc-status-fact">
-              <span>Identity</span>
-              <PrototypeBadge>{identity?.status ?? "Not started"}</PrototypeBadge>
-              <p>
-                {identity?.provider
-                  ? `${identity.provider}${identity.checkedAt ? ` · ${formatDisplayDateTime(identity.checkedAt)}` : ""}`
-                  : "No verification on file"}
-              </p>
-            </article>
-            <article className="metric-card rc-status-fact">
-              <span>HSE</span>
-              <PrototypeBadge>{currentHse?.status ?? "Not started"}</PrototypeBadge>
-              <p>
-                {currentHse?.validUntil
-                  ? `Valid until ${formatDisplayDateTime(currentHse.validUntil)}`
-                  : "No induction expiry"}
-              </p>
-            </article>
+          <div className="rc-underline-tabs" role="tablist" aria-label="Visitor profile">
+            {(
+              [
+                ["overview", "Overview"],
+                ["visits", "Visits"],
+                ["compliance", "Compliance"],
+                ["devices", "Devices"],
+                ["activity", "Activity"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={rackTab === id}
+                className={rackTab === id ? "is-active" : undefined}
+                onClick={() => setRackTab(id)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-
-          <section className="panel content-card">
-            <h2>Pre-check-in</h2>
-            <p>Invitation progress for the access requests that name this visitor.</p>
-            <VisitorPreCheckInStatus visitorId={visitor.id} />
-          </section>
-
-          <section className="panel">
-            <div className="panel-header">
-              <div>
-                <h2>Safety induction</h2>
-                <p>
-                  {currentHse
-                    ? `Latest record ${currentHse.status.toLowerCase()}${
-                        currentHse.completedAt
-                          ? `, completed ${formatDisplayDateTime(currentHse.completedAt)}`
-                          : ""
-                      }.`
-                    : "No induction has been started."}
-                </p>
-              </div>
-            </div>
-            {hseHistory.length === 0 ? (
-              <p className="empty">Induction history will appear after the visitor starts HSE.</p>
-            ) : (
-              <div className="table-wrap table-fit">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Status</th>
-                      <th>Completed</th>
-                      <th>Valid until</th>
-                      <th>Version</th>
-                      <th>By</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {hseHistory.map((item) => (
-                      <tr key={item.id}>
-                        <td>{item.status}</td>
-                        <td>{formatDisplayDateTime(item.completedAt) ?? "—"}</td>
-                        <td>{formatDisplayDateTime(item.validUntil) ?? "—"}</td>
-                        <td>{item.courseVersion}</td>
-                        <td>{item.completedBy || "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-
-          {identity?.reference ? (
-            <section className="panel content-card">
-              <h2>Identity reference</h2>
-              <p>The check reference is kept. The identity number is not stored.</p>
+          {rackTab === "overview" ? (
+            <section className="panel visit-facts">
               <dl className="rc-fields">
                 <div>
-                  <dt>Reference</dt>
-                  <dd>{identity.reference}</dd>
+                  <dt>Identity</dt>
+                  <dd>{identity?.status ?? "Not started"}</dd>
                 </div>
                 <div>
-                  <dt>Checked</dt>
-                  <dd>{formatDisplayDateTime(identity.checkedAt) ?? "—"}</dd>
+                  <dt>HSE</dt>
+                  <dd>{currentHse?.status ?? "Not started"}</dd>
+                </div>
+                <div>
+                  <dt>Presence</dt>
+                  <dd>{isCheckedIn ? "On site" : "Not on site"}</dd>
                 </div>
               </dl>
+              <VisitorPreCheckInStatus visitorId={visitor.id} />
             </section>
+          ) : null}
+          {rackTab === "visits" ? (
+            <section className="panel">
+              {visitHistory.length === 0 ? (
+                <p className="empty">No visits are recorded for this visitor.</p>
+              ) : (
+                <div className="table-wrap table-fit">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>When</th>
+                        <th>Location</th>
+                        <th>Purpose</th>
+                        <th>In</th>
+                        <th>Out</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visitHistory.map((visit) => (
+                        <tr key={visit.id}>
+                          <td>{formatDisplayDateTime(visit.scheduledAt) ?? "—"}</td>
+                          <td>{visit.branch.name}</td>
+                          <td>{visit.purpose || "—"}</td>
+                          <td>{formatDisplayDateTime(visit.checkedInAt) ?? "—"}</td>
+                          <td>{formatDisplayDateTime(visit.checkedOutAt) ?? "—"}</td>
+                          <td>{visit.status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <p>
+                <Link href={`/visits?q=${visitQuery}`}>Open the visits register</Link>
+              </p>
+            </section>
+          ) : null}
+          {rackTab === "compliance" ? (
+            <section className="panel">
+              <dl className="rc-fields">
+                <div>
+                  <dt>Identity</dt>
+                  <dd>
+                    {identity?.status ?? "Not started"}
+                    {identity?.reference ? ` · ${identity.reference}` : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt>HSE</dt>
+                  <dd>
+                    {currentHse?.status ?? "Not started"}
+                    {currentHse?.validUntil
+                      ? ` · until ${formatDisplayDateTime(currentHse.validUntil)}`
+                      : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Fingerprint</dt>
+                  <dd>Completed on the kiosk. It is not stored on this profile.</dd>
+                </div>
+              </dl>
+              {hseHistory.length === 0 ? (
+                <p className="empty">No induction has been started.</p>
+              ) : (
+                <div className="table-wrap table-fit">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Status</th>
+                        <th>Completed</th>
+                        <th>Valid until</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {hseHistory.map((item) => (
+                        <tr key={item.id}>
+                          <td>{item.status}</td>
+                          <td>{formatDisplayDateTime(item.completedAt) ?? "—"}</td>
+                          <td>{formatDisplayDateTime(item.validUntil) ?? "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          ) : null}
+          {rackTab === "devices" ? (
+            <section className="panel">
+              {preCheckIns.some((item) => item.devices) ? (
+                <ul className="precheck-list">
+                  {preCheckIns
+                    .filter((item) => item.devices)
+                    .map((item) => (
+                      <li key={item.requestVisitorId}>
+                        <strong>{item.reference || "Access request"}</strong>
+                        <span>{item.devices}</span>
+                      </li>
+                    ))}
+                </ul>
+              ) : (
+                <p className="empty">No devices have been declared on a pre-check-in.</p>
+              )}
+            </section>
+          ) : null}
+          {rackTab === "activity" ? (
+            <ActivityViewer
+              filters={{ visitorId: visitor.id }}
+              emptyMessage="No activity recorded for this visitor yet."
+            />
           ) : null}
         </div>
       </Drawer>

@@ -35,6 +35,9 @@ export function AccessRequestsPage({ showIntegrations = false }: { showIntegrati
   const [organization, setOrganization] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [phase, setPhase] = useState<"" | "active" | "upcoming" | "expired">("");
+  const [locationInput, setLocationInput] = useState("");
+  const [location, setLocation] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,10 +45,11 @@ export function AccessRequestsPage({ showIntegrations = false }: { showIntegrati
     const timer = window.setTimeout(() => {
       setReference(referenceInput.trim());
       setOrganization(organizationInput.trim());
+      setLocation(locationInput.trim());
       setPage(1);
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [referenceInput, organizationInput]);
+  }, [referenceInput, organizationInput, locationInput]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -58,6 +62,8 @@ export function AccessRequestsPage({ showIntegrations = false }: { showIntegrati
         organization: organization || undefined,
         dateFrom: toRangeIso(dateFrom, false),
         dateTo: toRangeIso(dateTo, true),
+        phase: phase || undefined,
+        location: location || undefined,
       });
       setItems(result.items);
       setTotal(result.pagination.total);
@@ -70,13 +76,13 @@ export function AccessRequestsPage({ showIntegrations = false }: { showIntegrati
     } finally {
       setLoading(false);
     }
-  }, [page, reference, organization, dateFrom, dateTo]);
+  }, [page, reference, organization, dateFrom, dateTo, phase, location]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const filtered = Boolean(reference || organization || dateFrom || dateTo);
+  const filtered = Boolean(reference || organization || dateFrom || dateTo || phase || location);
 
   function clearFilters() {
     setReferenceInput("");
@@ -85,6 +91,9 @@ export function AccessRequestsPage({ showIntegrations = false }: { showIntegrati
     setOrganization("");
     setDateFrom("");
     setDateTo("");
+    setPhase("");
+    setLocationInput("");
+    setLocation("");
     setPage(1);
   }
 
@@ -93,7 +102,9 @@ export function AccessRequestsPage({ showIntegrations = false }: { showIntegrati
       <div className="page-heading">
         <div>
           <h1>Access requests</h1>
-          <p>Approved visits for this site. Open a request to see its visitors and their visits.</p>
+          <p>
+            Approved visits for this site. Active windows are listed first, then upcoming, then expired.
+          </p>
         </div>
         <div className="heading-actions">
           {showIntegrations ? (
@@ -132,6 +143,31 @@ export function AccessRequestsPage({ showIntegrations = false }: { showIntegrati
                 onChange={(event) => setOrganizationInput(event.target.value)}
                 placeholder="Search organization"
                 aria-label="Search by organization"
+              />
+            </label>
+            <label className="field">
+              Window
+              <select
+                aria-label="Access window"
+                value={phase}
+                onChange={(event) => {
+                  setPhase(event.target.value as "" | "active" | "upcoming" | "expired");
+                  setPage(1);
+                }}
+              >
+                <option value="">All windows</option>
+                <option value="active">Active</option>
+                <option value="upcoming">Upcoming</option>
+                <option value="expired">Expired</option>
+              </select>
+            </label>
+            <label className="search-box">
+              <Search size={15} aria-hidden />
+              <input
+                value={locationInput}
+                onChange={(event) => setLocationInput(event.target.value)}
+                placeholder="Location"
+                aria-label="Search by location"
               />
             </label>
             <label className="field">

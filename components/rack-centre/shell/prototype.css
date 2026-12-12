@@ -1745,18 +1745,21 @@
 
 [data-product="rack-centre"] .rc-underline-tabs {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 4px 18px;
+  overflow-x: auto;
   border-bottom: 1px solid var(--rc-border);
 }
 
 [data-product="rack-centre"] .rc-underline-tabs button {
+  flex: 0 0 auto;
   border: 0;
   background: transparent;
   color: #708195;
   padding: 8px 0 10px;
   font-size: 13px;
   font-weight: 650;
+  white-space: nowrap;
   border-bottom: 2px solid transparent;
 }
 
@@ -2630,9 +2633,7 @@
 }
 
 [data-product="rack-centre"] .rc-profile-hero {
-  position: sticky;
-  top: 0;
-  z-index: 2;
+  position: static;
 }
 
 [data-product="rack-centre"] .visit-journey {
@@ -3384,7 +3385,7 @@
 }
 
 @media (max-width: 640px) {
-  [data-product="rack-centre"] .search-box {
+  [data-product="rack-centre"] .topbar .search-box {
     display: none;
   }
 
@@ -3396,6 +3397,78 @@
 @media (min-width: 480px) and (max-width: 640px) {
   [data-product="rack-centre"] .mobile-brand .brand-name {
     display: block;
+  }
+}
+
+[data-product="rack-centre"] .kiosk-staff-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--rc-border);
+}
+
+[data-product="rack-centre"] .kiosk-staff-bar span {
+  color: #708195;
+  font-size: 13px;
+}
+
+[data-product="rack-centre"] .kiosk-staff-bar a {
+  margin-left: auto;
+  color: var(--rc-primary);
+  font-weight: 650;
+}
+
+[data-product="rack-centre"] .kiosk-app {
+  min-height: 100dvh;
+}
+
+[data-product="rack-centre"] .kiosk-app .content-scroll {
+  height: calc(100dvh - 56px);
+}
+
+@media (max-width: 720px) {
+  [data-product="rack-centre"] .rc-library > nav {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+  }
+
+  [data-product="rack-centre"] .rc-library > nav .section-label {
+    display: none;
+  }
+
+  [data-product="rack-centre"] .rc-library > nav button {
+    width: auto;
+    flex: 0 0 auto;
+  }
+
+  [data-product="rack-centre"] .rc-library > nav button small {
+    display: none;
+  }
+
+  [data-product="rack-centre"] .journey-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  [data-product="rack-centre"] .journey-rail li {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+  }
+}
+
+@media (min-width: 721px) {
+  [data-product="rack-centre"] .journey-rail {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 

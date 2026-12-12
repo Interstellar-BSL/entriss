@@ -29,6 +29,7 @@ import {
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { buildVisitAuditTrail } from "@/lib/visits/audit-events";
 import { formatRelativeTime } from "@/lib/visits/format-relative-time";
+import { buildVisitTimeline } from "@/lib/visits/timeline";
 import { shouldShowApprovalTab } from "@/lib/visits/visit-detail-display";
 import type { ThermalBadgeData, VisitDetail } from "@/lib/visits/types";
 import type { VisitWithRelations } from "@/lib/services/internal/visit-include";
@@ -45,10 +46,9 @@ const BASE_TABS: Array<{ id: DrawerTab; label: string }> = [
 ];
 
 const RACK_TAB_LABEL: Partial<Record<DrawerTab, string>> = {
-  overview: "Journey",
-  checkin: "Arrival",
-  activity: "Activity",
-  audit: "Record",
+  overview: "Overview",
+  checkin: "Access",
+  activity: "Timeline",
   approval: "Approval",
 };
 
@@ -259,9 +259,15 @@ export function VisitDetailsDrawer({
 
   const showApprovalTab = visit ? shouldShowApprovalTab(visit) : false;
 
-  const visibleTabs = BASE_TABS.filter(
-    (entry) => entry.id !== "approval" || showApprovalTab,
-  );
+  const visibleTabs = BASE_TABS.filter((entry) => {
+    if (entry.id === "approval" && !showApprovalTab) {
+      return false;
+    }
+    if (rackCentre && entry.id === "audit") {
+      return false;
+    }
+    return true;
+  });
 
   useEffect(() => {
     if (!visitId) {
@@ -545,6 +551,9 @@ export function VisitDetailsDrawer({
           ) : null}
 
           {tab === "activity" ? (
+            rackCentre ? (
+              <VisitTimeline entries={buildVisitTimeline(visit)} />
+            ) : (
             <section>
               <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--muted)]">
                 Unified activity
@@ -554,6 +563,7 @@ export function VisitDetailsDrawer({
                 emptyMessage="No activity recorded for this visit yet."
               />
             </section>
+            )
           ) : null}
 
           {tab === "audit" ? (

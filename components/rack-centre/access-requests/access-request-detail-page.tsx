@@ -46,6 +46,9 @@ function invitationResult(email: string | null, receipt: InvitationEmailReceipt)
   if (receipt.status === "pending") {
     return "The invitation email is pending.";
   }
+  if (receipt.error?.includes("No email provider configured")) {
+    return "The visitor was kept, but this server has no Graph or SMTP email provider. Resend after the host is configured.";
+  }
   return receipt.error ?? "The invitation email could not be sent.";
 }
 
@@ -109,6 +112,9 @@ export function AccessRequestDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const [linkBusy, setLinkBusy] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<"overview" | "visitors" | "cards" | "activity">(
+    "overview",
+  );
 
   const load = useCallback(async () => {
     if (!requestId) {
@@ -161,8 +167,7 @@ export function AccessRequestDetailPage() {
       ) : null}
 
       {!loading && record ? (
-        <div className="page-grid">
-          <div className="page-stack">
+        <div className="page-stack">
             <section className="panel content-card">
               <Link href="/access-requests" className="back-link">
                 <ArrowLeft size={14} aria-hidden /> All requests
@@ -181,6 +186,28 @@ export function AccessRequestDetailPage() {
                   </Link>
                 </div>
               ) : null}
+              <div className="rc-underline-tabs" role="tablist" aria-label="Request sections">
+                {(
+                  [
+                    ["overview", "Overview"],
+                    ["visitors", "Visitors"],
+                    ["cards", "Access cards"],
+                    ["activity", "Activity"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={detailTab === id}
+                    className={detailTab === id ? "is-active" : undefined}
+                    onClick={() => setDetailTab(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {detailTab === "overview" ? (
               <div className="info-list">
                 {[
                   ["COMPANY", record.companyName || "—"],
@@ -201,8 +228,10 @@ export function AccessRequestDetailPage() {
                   </div>
                 ))}
               </div>
+              ) : null}
             </section>
 
+            {detailTab === "visitors" ? (
             <section className="panel">
               <div className="panel-header">
                 <div>
@@ -365,7 +394,9 @@ export function AccessRequestDetailPage() {
                 </div>
               )}
             </section>
+            ) : null}
 
+            {detailTab === "cards" ? (
             <section className="panel">
               <div className="panel-header">
                 <div>
@@ -404,8 +435,9 @@ export function AccessRequestDetailPage() {
                 </div>
               )}
             </section>
-          </div>
+            ) : null}
 
+          {detailTab === "activity" ? (
           <section className="panel content-card">
             <h2>Import</h2>
             <p>
@@ -449,6 +481,7 @@ export function AccessRequestDetailPage() {
               </ul>
             )}
           </section>
+          ) : null}
         </div>
       ) : null}
     </>

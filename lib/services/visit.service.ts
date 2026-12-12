@@ -1,5 +1,4 @@
-import type { Visit } from "@prisma/client";
-import { VisitStatus } from "@prisma/client";
+import { VisitStatus, type Visit } from "@prisma/client";
 import {
   invalidateAnalyticsOnApprovalUpdate,
   invalidateAnalyticsOnCheckInOut,
@@ -833,6 +832,29 @@ export async function listVisitsByOrganization(
     }),
   };
 
+  if (isolated && !options?.status) {
+    const ranked = await prisma.visit.findMany({
+      where,
+      select: {
+        id: true,
+        status: true,
+        scheduledAt: true,
+        createdAt: true,
+      },
+    });
+    ranked.sort(compareOperationalVisits);
+    const pageIds = ranked.slice(offset, offset + limit).map((row) => row.id);
+    const items = pageIds.length
+      ? await prisma.visit.findMany({
+          where: { id: { in: pageIds } },
+          include: visitInclude,
+        })
+      : [];
+    const order = new Map(pageIds.map((id, index) => [id, index]));
+    items.sort((left, right) => (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0));
+    return buildPaginatedResult(items, ranked.length, limit, offset);
+  }
+
   const [items, total] = await Promise.all([
     prisma.visit.findMany({
       where,
@@ -845,4 +867,46 @@ export async function listVisitsByOrganization(
   ]);
 
   return buildPaginatedResult(items, total, limit, offset);
+}
+
+function visitOperationalPhase(row: { status: VisitStatus; scheduledAt: Date | null }) {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  if (row.status === VisitStatus.CHECKED_IN) {
+    return 0;
+  }
+  const expectedToday =
+    (row.status === VisitStatus.APPROVED || row.status === VisitStatus.PENDING) &&
+    row.scheduledAt !== null &&
+    row.scheduledAt >= start &&
+    row.scheduledAt < end;
+  if (expectedToday) {
+    return 1;
+  }
+  const upcoming =
+    (row.status === VisitStatus.APPROVED || row.status === VisitStatus.PENDING) &&
+    (row.scheduledAt === null || row.scheduledAt >= end);
+  if (upcoming) {
+    return 2;
+  }
+  if (row.status === VisitStatus.CHECKED_OUT) {
+    return 3;
+  }
+  return 4;
+}
+
+function compareOperationalVisits(
+  left: { status: VisitStatus; scheduledAt: Date | null; createdAt: Date },
+  right: { status: VisitStatus; scheduledAt: Date | null; createdAt: Date },
+) {
+  const phase = visitOperationalPhase(left) - visitOperationalPhase(right);
+  if (phase !== 0) {
+    return phase;
+  }
+  const leftTime = left.scheduledAt?.getTime() ?? left.createdAt.getTime();
+  const rightTime = right.scheduledAt?.getTime() ?? right.createdAt.getTime();
+  const soonestFirst = visitOperationalPhase(left) === 1 || visitOperationalPhase(left) === 2;
+  return soonestFirst ? leftTime - rightTime : rightTime - leftTime;
 }

@@ -15,6 +15,8 @@ export type ListAccessRequestsParams = {
   dateTo?: string;
   q?: string;
   eligible?: "open";
+  phase?: "active" | "upcoming" | "expired";
+  location?: string;
 };
 
 export function listAccessRequests(params?: ListAccessRequestsParams) {
