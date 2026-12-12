@@ -8,12 +8,14 @@ import {
   addBatchVisitorSchema,
   batchDuplicateMessage,
   decideBatchDuplicate,
+  evaluateBatchIdentity,
   splitVisitorName,
   type AddBatchVisitorInput,
 } from "@/lib/rack-centre/batch-registration";
 import { publishVisitorAdded } from "@/lib/rack-centre/odoo-outbound.service";
 import type { InvitationEmailReceipt } from "@/lib/rack-centre/invitation-email";
 import { issuePreCheckInInvitation } from "@/lib/rack-centre/precheckin.service";
+import { personDisplayName } from "@/lib/rack-centre/visitor-identity-match";
 import { projectRequestVisitor } from "@/lib/rack-centre/visit-projection.service";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { AccessRequestNotFoundError, ServiceError } from "@/lib/services/errors";
@@ -38,6 +40,15 @@ export interface AddedBatchVisitor {
     error: string | null;
   } | null;
 }
+
+type MatchedVisitor = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phone: string | null;
+  matchedBy: "email" | "phone";
+};
 
 export async function addVisitorToAccessRequest(
   ctx: TenantContext,
@@ -84,7 +95,16 @@ export async function addVisitorToAccessRequest(
   }
 
   const reference = request.reference || request.odooId;
+  const enteredName = personDisplayName(name.firstName, name.lastName);
   const existing = await findVisitor(ctx.organizationId, input);
+  const identity = evaluateBatchIdentity({
+    enteredName,
+    existing: existing
+      ? { firstName: existing.firstName, lastName: existing.lastName }
+      : null,
+    matchedBy: existing?.matchedBy ?? "none",
+  });
+
   const links = existing
     ? await prisma.odooRequestVisitor.findMany({
         where: { organizationId: ctx.organizationId, visitorId: existing.id },
@@ -103,18 +123,35 @@ export async function addVisitorToAccessRequest(
       windowEnd: link.accessRequest.windowEnd,
     })),
     now,
+    identity,
+    identityResolution: input.identityResolution ?? null,
   });
   const blocked = batchDuplicateMessage(decision);
   if (blocked) {
+    if (decision.outcome === "identity-conflict") {
+      throw new ServiceError("BATCH_IDENTITY_CONFLICT", blocked, {
+        matchedBy: decision.matchedBy,
+        existingVisitorId: existing?.id ?? null,
+        existingName: decision.match.existingName,
+        enteredName: decision.match.enteredName,
+        email: input.email,
+        phone: input.phone,
+        resolutions: ["reuse_confirmed", "create_separate"],
+      });
+    }
     throw new ServiceError("BATCH_DUPLICATE", blocked);
   }
 
+  const reuseProfile = decision.outcome === "reuse" && Boolean(existing);
   const localKey = `${LOCAL_PARTNER_PREFIX}${randomUUID()}`;
-  const visitorId = existing?.id ?? randomUUID();
+  const visitorId = reuseProfile ? existing!.id : randomUUID();
   const linkId = randomUUID();
+  const storedName = reuseProfile
+    ? personDisplayName(existing!.firstName, existing!.lastName)
+    : enteredName;
 
   await prisma.$transaction(async (tx) => {
-    if (!existing) {
+    if (!reuseProfile) {
       await tx.visitor.create({
         data: {
           id: visitorId,
@@ -145,7 +182,7 @@ export async function addVisitorToAccessRequest(
   const projected = await projectRequestVisitor(ctx.organizationId, linkId);
   if (!projected.visitId) {
     await prisma.odooRequestVisitor.delete({ where: { id: linkId } });
-    if (!existing) {
+    if (!reuseProfile) {
       await prisma.visitor.delete({ where: { id: visitorId } });
     }
     throw new ServiceError(
@@ -194,8 +231,11 @@ export async function addVisitorToAccessRequest(
       reference,
       reason: input.reason,
       designation: blankToNull(input.designation),
-      reusedProfile: Boolean(existing),
+      reusedProfile: reuseProfile,
       operatorConfirmed: input.operatorConfirmed,
+      identityResolution: input.identityResolution ?? null,
+      enteredName,
+      storedName,
     },
   });
   invalidateAnalyticsOnVisitChange(ctx.organizationId);
@@ -220,7 +260,7 @@ export async function addVisitorToAccessRequest(
     visitId: projected.visitId,
     reference,
     odooId: request.odooId,
-    fullName: `${name.firstName} ${name.lastName}`,
+    fullName: storedName,
     email: input.email,
     company: blankToNull(input.company),
     designation: blankToNull(input.designation),
@@ -240,8 +280,8 @@ export async function addVisitorToAccessRequest(
     visitorId,
     requestVisitorId: linkId,
     visitId: projected.visitId,
-    reusedProfile: Boolean(existing),
-    fullName: `${name.firstName} ${name.lastName}`,
+    reusedProfile: reuseProfile,
+    fullName: storedName,
     reference,
     originalVisitorCount,
     visitorCount,
@@ -249,29 +289,33 @@ export async function addVisitorToAccessRequest(
   };
 }
 
-async function findVisitor(organizationId: string, input: AddBatchVisitorInput) {
+async function findVisitor(
+  organizationId: string,
+  input: AddBatchVisitorInput,
+): Promise<MatchedVisitor | null> {
   const byEmail = await prisma.visitor.findFirst({
     where: {
       organizationId,
       deletedAt: null,
       email: input.email,
     },
-    select: { id: true },
+    select: { id: true, firstName: true, lastName: true, email: true, phone: true },
   });
   if (byEmail) {
-    return byEmail;
+    return { ...byEmail, matchedBy: "email" };
   }
   if (!input.phone) {
     return null;
   }
-  return prisma.visitor.findFirst({
+  const byPhone = await prisma.visitor.findFirst({
     where: {
       organizationId,
       deletedAt: null,
       phone: input.phone,
     },
-    select: { id: true },
+    select: { id: true, firstName: true, lastName: true, email: true, phone: true },
   });
+  return byPhone ? { ...byPhone, matchedBy: "phone" } : null;
 }
 
 function blankToNull(value: string | undefined) {

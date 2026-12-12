@@ -7,6 +7,7 @@ import { useCallback, useState, useEffect } from "react";
 import { RackCentreScreen } from "@/components/rack-centre/screen";
 import { RackIcon } from "@/components/rack-centre/shell/icon";
 import { initials } from "@/components/rack-centre/visual";
+import { RackCentreStatusBadge } from "@/components/rack-centre/status-badge";
 import { VisitBadgeQr } from "@/components/visits/visit-badge-qr";
 import { ApiError } from "@/lib/api/client";
 import { checkInVisit, checkOutVisit, getRackCentreVisitDetail, type RackCentreVisitDetail } from "@/lib/api/visits";
@@ -75,7 +76,6 @@ export function VisitDetailPage({ visitId }: { visitId: string }) {
   }
 
   const name = detail ? `${detail.visitor.firstName} ${detail.visitor.lastName}`.trim() : "";
-  const tone = detail?.visit.statusLabel === "Onsite" ? "success" : detail?.visit.statusLabel === "Approved" ? "info" : "";
   const showQr = detail?.qr.status === "active" && Boolean(detail.qr.payload);
 
   return (
@@ -142,7 +142,7 @@ export function VisitDetailPage({ visitId }: { visitId: string }) {
                       <p>{detail.request.reference} · {detail.visitor.company?.trim() || "Company not specified"}</p>
                     </div>
                   </div>
-                  <span className={`status ${tone}`.trim()}><i />{detail.visit.statusLabel}</span>
+                  <RackCentreStatusBadge status={detail.visit.statusLabel} />
                 </div>
                 <div className="journey">
                   {detail.steps.map((step, index) => (

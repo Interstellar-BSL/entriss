@@ -13,33 +13,39 @@ import type {
 export type DigitalPersonaHostSignals = {
   /** Windows PnP reports the U.are.U / DigitalPersona reader. */
   readerPresent?: boolean;
-  /** ConfigManagerErrorCode 28 / failed install. */
+  /** Windows driver bound (Status=OK, not Code 28). May still be WBF-only. */
+  windowsDriverOk?: boolean;
+  /** @deprecated Use windowsDriverOk. */
   driverInstalled?: boolean;
+  /** Bound driver is Windows Biometric Framework only. */
+  wbfOnly?: boolean;
+  /** Raw ConfigManagerErrorCode when known (28 = failed install). */
+  configManagerErrorCode?: number | null;
   /** HID DigitalPersona Lite Client / Workstation agent running. */
   agentAvailable?: boolean;
+  agentInstalled?: boolean;
   /** window.WebSdk (or equivalent) loaded in the page. */
   webSdkLoaded?: boolean;
   readerModel?: string | null;
+  executionBoundary?: string | null;
+  hostKind?: "local-windows" | "non-windows" | "probe-failed" | null;
   lastError?: string | null;
+  probeNotes?: string | null;
 };
-
-declare global {
-  interface Window {
-    WebSdk?: unknown;
-  }
-}
 
 /**
  * HID DigitalPersona fingerprint adapter (initial supported provider).
  *
  * Browser JavaScript cannot open the USB reader directly. Capture requires:
- * 1. Non-WBF DigitalPersona driver installed for the reader
- * 2. HID DigitalPersona Workstation or Lite Client (local agent)
- * 3. DigitalPersona WebSDK script in the page
- * 4. @digitalpersona/devices (optional) talking to that agent
- * 5. Matching via DigitalPersona Auth Server or a separate matching engine
+ * 1. Windows driver bound to the reader (WBF or HID) — Device Manager OK
+ * 2. HID Authentication Device Client (formerly Lite Client) or Workstation —
+ *    service DpHost + DPAgent provide the local channel
+ * 3. Browser scripts: @digitalpersona/websdk + @digitalpersona/fingerprint
+ *    (see lib/devices/fingerprint/browser/hid-fingerprint-client.ts)
+ * 4. Matching via DigitalPersona Auth Server / enrollment APIs — not implemented yet
  *
- * This adapter never fabricates enrollment or verification success.
+ * WBF "working properly" ≠ enrollment-ready. Capture success ≠ enrolled.
+ * This adapter never fabricates enrollment success or stores raw samples.
  */
 export class DigitalPersonaFingerprintAdapter implements FingerprintAdapter {
   readonly providerId = "hid-digitalpersona";
@@ -85,40 +91,75 @@ export class DigitalPersonaFingerprintAdapter implements FingerprintAdapter {
   async getStatus(): Promise<DeviceRuntimeStatus> {
     const model = this.signals.readerModel ?? "DigitalPersona 4500 (expected)";
     const readerPresent = this.signals.readerPresent === true;
-    const driverInstalled = this.signals.driverInstalled === true;
+    const windowsDriverOk =
+      this.signals.windowsDriverOk === true || this.signals.driverInstalled === true;
+    const wbfOnly = this.signals.wbfOnly === true;
+    const code = this.signals.configManagerErrorCode;
+    const agentInstalled = this.signals.agentInstalled === true;
     const agentAvailable = this.signals.agentAvailable === true;
     const webSdkLoaded =
       this.signals.webSdkLoaded === true ||
       (typeof window !== "undefined" && typeof window.WebSdk !== "undefined");
+    const hostKind = this.signals.hostKind ?? null;
 
     let availability: DeviceRuntimeStatus["availability"] = "unavailable";
     let health: DeviceRuntimeStatus["health"] = "error";
     let message = "DigitalPersona reader not ready";
+    let readiness:
+      | "not_detected"
+      | "driver_missing"
+      | "driver_ok_sdk_unavailable"
+      | "agent_unavailable"
+      | "sdk_unavailable"
+      | "ready"
+      | "unknown_host" = "not_detected";
 
-    if (this.signals.readerPresent === false) {
+    if (hostKind === "non-windows") {
+      availability = "unavailable";
+      health = "unknown";
+      readiness = "unknown_host";
+      message =
+        "Fingerprint USB cannot be probed from this host (not Windows / remote deploy). Open device status on the kiosk PC — do not treat this as a missing driver.";
+    } else if (this.signals.readerPresent === false) {
       availability = "disconnected";
-      message = "DigitalPersona reader not detected on this workstation";
-    } else if (this.signals.driverInstalled === false) {
+      readiness = "not_detected";
+      message = "Fingerprint reader not detected on this workstation";
+    } else if (readerPresent && code === 28) {
       availability = "driver_missing";
+      readiness = "driver_missing";
       message =
-        "DigitalPersona reader present but Windows reports no driver (ConfigManagerErrorCode 28). Install the HID DigitalPersona driver — WBF alone is not enough for app enrollment.";
-    } else if (!agentAvailable) {
+        "DigitalPersona reader present but Windows reports ConfigManagerErrorCode 28 (driver install failed). Check Device Manager.";
+    } else if (readerPresent && !windowsDriverOk) {
+      availability = "driver_missing";
+      readiness = "driver_missing";
+      message = `DigitalPersona reader present but Windows driver is not OK (Status/error ${code ?? "unknown"}).`;
+    } else if (readerPresent && windowsDriverOk && !agentAvailable) {
+      // WBF working properly falls here — NOT Code 28.
       availability = "agent_missing";
-      message =
-        "Install HID DigitalPersona Workstation or Lite Client so the browser can reach the reader via WebSDK.";
-    } else if (!webSdkLoaded) {
+      readiness = agentInstalled ? "agent_unavailable" : "driver_ok_sdk_unavailable";
+      health = "degraded";
+      message = wbfOnly
+        ? "Driver installed (WBF). Windows reports the reader working, but HID DigitalPersona Lite Client/Workstation is required for app enrollment — WBF alone is not enough."
+        : agentInstalled
+          ? "Windows driver OK. Local HID DigitalPersona client is installed but not running."
+          : "Windows driver OK. Local HID DigitalPersona client (Lite Client/Workstation) is not available.";
+    } else if (readerPresent && windowsDriverOk && agentAvailable && !webSdkLoaded) {
       availability = "sdk_missing";
+      readiness = "sdk_unavailable";
+      health = "degraded";
       message =
-        "DigitalPersona WebSDK is not loaded in the page. Add the WebSdk client script on the kiosk/reception workstation.";
-    } else if (readerPresent && driverInstalled && agentAvailable && webSdkLoaded) {
+        "Driver and local HID client look present, but DigitalPersona WebSDK is not loaded in this page.";
+    } else if (readerPresent && windowsDriverOk && agentAvailable && webSdkLoaded) {
       availability = "available";
       health = "ready";
-      message = "DigitalPersona stack reported ready";
+      readiness = "ready";
+      message = "DigitalPersona stack reported ready for enrollment capture";
     } else if (this.signals.readerPresent === undefined) {
       availability = "unavailable";
       health = "unknown";
+      readiness = "unknown_host";
       message =
-        "Workstation has not reported DigitalPersona hardware status. Run the Windows probe on the kiosk PC.";
+        "Workstation has not reported DigitalPersona hardware status. Run a fresh probe on the kiosk PC.";
     }
 
     return {
@@ -134,10 +175,18 @@ export class DigitalPersonaFingerprintAdapter implements FingerprintAdapter {
       lastError: this.lastError ?? this.signals.lastError ?? null,
       details: {
         readerPresent: readerPresent || false,
-        driverInstalled: driverInstalled || false,
+        windowsDriverOk,
+        driverInstalled: windowsDriverOk,
+        wbfOnly,
+        configManagerErrorCode: code ?? null,
+        agentInstalled,
         agentAvailable,
         webSdkLoaded,
+        readiness,
+        hostKind,
         templatesPortable: false,
+        probeNotes: this.signals.probeNotes ?? null,
+        executionBoundary: this.signals.executionBoundary ?? null,
       },
     };
   }
@@ -156,7 +205,7 @@ export class DigitalPersonaFingerprintAdapter implements FingerprintAdapter {
       return this.blockedCapture(status.availability, status.message);
     }
     this.lastError =
-      "DigitalPersona capture API is not wired: WebSDK agent channel is required and not confirmed.";
+      "Capture must run in the browser via HidFingerprintBrowserClient (Integrations → HID fingerprint lab). Server-side Node cannot open the reader. Samples must not be posted to the API.";
     return {
       ok: false,
       code: "sdk_unavailable",
@@ -184,7 +233,7 @@ export class DigitalPersonaFingerprintAdapter implements FingerprintAdapter {
       };
     }
     this.lastError =
-      "Enrollment refused: DigitalPersona enrollment requires a live WebSDK/agent session and matching engine. Success was not confirmed.";
+      "Enrollment failed: DigitalPersona enrollment requires a live WebSDK/agent session and matching engine. Success was not confirmed.";
     return {
       ok: false,
       code: "sdk_unavailable",
@@ -214,7 +263,7 @@ export class DigitalPersonaFingerprintAdapter implements FingerprintAdapter {
       };
     }
     this.lastError =
-      "Verification refused: DigitalPersona matching engine / Auth Server path is not available in this environment.";
+      "Enrollment failed: DigitalPersona matching engine / Auth Server path is not available in this environment.";
     return {
       ok: false,
       code: "sdk_unavailable",

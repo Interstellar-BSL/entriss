@@ -135,6 +135,7 @@ describe("pre-check-in drafts", () => {
       email: "visitor@example.com",
       phone: "08012345678",
       photoName: "placeholder.jpg",
+      photoDataUrl: "data:image/jpeg;base64,abc",
     };
     assert.equal(preCheckDraftProblems(draft), "Acknowledge the visitor policies.");
   });

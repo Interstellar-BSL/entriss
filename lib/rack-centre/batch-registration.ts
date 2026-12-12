@@ -2,7 +2,21 @@ import { z } from "zod";
 
 import { normalizePhone } from "@/lib/validations/visitor";
 
+import {
+  assessIdentityMatch,
+  type IdentityMatchChannel,
+  type IdentityMatchResult,
+} from "@/lib/rack-centre/visitor-identity-match";
+
 export const LOCAL_PARTNER_PREFIX = "local:";
+
+export const IDENTITY_RESOLUTION = {
+  reuseConfirmed: "reuse_confirmed",
+  createSeparate: "create_separate",
+} as const;
+
+export type IdentityResolution =
+  (typeof IDENTITY_RESOLUTION)[keyof typeof IDENTITY_RESOLUTION];
 
 export const addBatchVisitorSchema = z.object({
   fullName: z.string().trim().min(1, "Enter the visitor's full name.").max(200),
@@ -24,6 +38,14 @@ export const addBatchVisitorSchema = z.object({
   operatorConfirmed: z.boolean().refine((value) => value === true, {
     message: "Confirm that this visitor is authorized under the selected request.",
   }),
+  /**
+   * Required when email/phone matches an existing profile with a different name.
+   * reuse_confirmed keeps the stored profile name.
+   * create_separate creates a new profile and does not rename the original.
+   */
+  identityResolution: z
+    .enum([IDENTITY_RESOLUTION.reuseConfirmed, IDENTITY_RESOLUTION.createSeparate])
+    .optional(),
 });
 
 export type AddBatchVisitorInput = z.infer<typeof addBatchVisitorSchema>;
@@ -58,13 +80,20 @@ export type BatchDuplicateDecision =
   | { outcome: "create" }
   | { outcome: "reuse" }
   | { outcome: "already-on-request"; reference: string }
-  | { outcome: "active-elsewhere"; reference: string };
+  | { outcome: "active-elsewhere"; reference: string }
+  | {
+      outcome: "identity-conflict";
+      match: IdentityMatchResult;
+      matchedBy: Exclude<IdentityMatchChannel, "none">;
+    };
 
 export function decideBatchDuplicate(input: {
   matched: boolean;
   targetRequestId: string;
   links: BatchRequestLink[];
   now: Date;
+  identity?: IdentityMatchResult | null;
+  identityResolution?: IdentityResolution | null;
 }): BatchDuplicateDecision {
   const onTarget = input.links.find((link) => link.accessRequestId === input.targetRequestId);
   if (onTarget) {
@@ -80,7 +109,27 @@ export function decideBatchDuplicate(input: {
     return { outcome: "active-elsewhere", reference: elsewhere.reference };
   }
 
-  return input.matched ? { outcome: "reuse" } : { outcome: "create" };
+  if (!input.matched) {
+    return { outcome: "create" };
+  }
+
+  const identity = input.identity;
+  if (identity?.outcome === "name_conflict") {
+    if (input.identityResolution === IDENTITY_RESOLUTION.reuseConfirmed) {
+      return { outcome: "reuse" };
+    }
+    if (input.identityResolution === IDENTITY_RESOLUTION.createSeparate) {
+      return { outcome: "create" };
+    }
+    const matchedBy = identity.channel === "none" ? "email" : identity.channel;
+    return {
+      outcome: "identity-conflict",
+      match: identity,
+      matchedBy,
+    };
+  }
+
+  return { outcome: "reuse" };
 }
 
 export function batchDuplicateMessage(decision: BatchDuplicateDecision): string | null {
@@ -90,5 +139,17 @@ export function batchDuplicateMessage(decision: BatchDuplicateDecision): string 
   if (decision.outcome === "active-elsewhere") {
     return `This visitor is already on another active request (${decision.reference}).`;
   }
+  if (decision.outcome === "identity-conflict") {
+    const existing = decision.match.existingName ?? "an existing visitor";
+    return `The ${decision.matchedBy} matches ${existing}, but the entered name is ${decision.match.enteredName}. Confirm whether this is the same person or create a separate profile.`;
+  }
   return null;
+}
+
+export function evaluateBatchIdentity(input: {
+  enteredName: string;
+  existing: { firstName: string; lastName: string } | null;
+  matchedBy: IdentityMatchChannel;
+}) {
+  return assessIdentityMatch(input);
 }

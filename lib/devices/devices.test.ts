@@ -59,11 +59,12 @@ test("device config defaults do not hardcode CECON inside lifecycle selection", 
 test("DigitalPersona adapter never fabricates enrollment or verification success", async () => {
   const adapter = createDigitalPersonaFingerprintAdapter({
     readerPresent: true,
+    windowsDriverOk: false,
     driverInstalled: false,
+    configManagerErrorCode: 28,
     agentAvailable: false,
     webSdkLoaded: false,
     readerModel: "U.are.U 4500 Fingerprint Reader",
-    lastError: "ConfigManagerErrorCode 28",
   });
   const status = await adapter.getStatus();
   assert.equal(status.availability, "driver_missing");
@@ -89,6 +90,7 @@ test("DigitalPersona adapter never fabricates enrollment or verification success
 test("DigitalPersona still refuses success when stack looks ready but SDK path is not confirmed", async () => {
   const adapter = createDigitalPersonaFingerprintAdapter({
     readerPresent: true,
+    windowsDriverOk: true,
     driverInstalled: true,
     agentAvailable: true,
     webSdkLoaded: true,
@@ -102,6 +104,20 @@ test("DigitalPersona still refuses success when stack looks ready but SDK path i
   });
   assert.equal(enroll.ok, false);
   assert.equal(enroll.code, "sdk_unavailable");
+});
+
+test("WBF OK is agent_missing, not driver_missing Code 28", async () => {
+  const adapter = createDigitalPersonaFingerprintAdapter({
+    readerPresent: true,
+    windowsDriverOk: true,
+    wbfOnly: true,
+    configManagerErrorCode: 0,
+    agentAvailable: false,
+    readerModel: "U.are.U 4500 Fingerprint Reader (WBF)",
+  });
+  const status = await adapter.getStatus();
+  assert.equal(status.availability, "agent_missing");
+  assert.doesNotMatch(status.message, /ConfigManagerErrorCode 28/);
 });
 
 test("enrollment labels stay truthful", () => {

@@ -1,5 +1,11 @@
 import { ApiError } from "@/lib/api/client";
 import { resolveVisitFromQr } from "@/lib/api/visits";
+import { extractQrTokenFromPayload } from "@/lib/kiosk/qr-wedge";
+import {
+  formatQrVisitorError,
+  mapQrResolveError,
+  NON_RETRYABLE_QR_CODES,
+} from "@/lib/kiosk/qr-resolve-errors";
 import {
   incrementRetryState,
   resetRetryState,
@@ -22,6 +28,7 @@ export type ResolveQrFailure = {
   kind: "failed";
   title: string;
   message: string;
+  code?: string;
   timedOut: boolean;
   retryState: RetryState;
 };
@@ -31,6 +38,10 @@ export type ResolveQrAborted = {
 };
 
 export type ResolveQrOutcome = ResolveQrSuccess | ResolveQrFailure | ResolveQrAborted;
+
+function isNonRetryable(error: unknown): boolean {
+  return error instanceof ApiError && NON_RETRYABLE_QR_CODES.has(error.code);
+}
 
 export async function resolveQrWithRetry(
   qrToken: string,
@@ -48,12 +59,17 @@ export async function resolveQrWithRetry(
   }, RESOLVE_TIMEOUT_MS);
 
   try {
-    if (!qrToken.trim()) {
+    const token = extractQrTokenFromPayload(qrToken);
+    if (!token) {
+      const mapped = mapQrResolveError(
+        new ApiError("QR_MALFORMED", "QR code is malformed or unreadable.", 400),
+      );
+      const formatted = formatQrVisitorError(mapped);
       return {
         kind: "failed",
-        title: "QR code not recognized",
-        message:
-          "This code could not be matched to a visit. Try again or find your booking manually.",
+        title: formatted.title,
+        message: formatted.message,
+        code: mapped.code,
         timedOut: false,
         retryState,
       };
@@ -71,7 +87,7 @@ export async function resolveQrWithRetry(
       options.onAttemptStart?.(attempt, retryState);
 
       try {
-        const resolved = await resolveVisitFromQr(qrToken);
+        const resolved = await resolveVisitFromQr(token);
         return {
           kind: "success",
           visit: resolved.visit,
@@ -80,6 +96,9 @@ export async function resolveQrWithRetry(
         };
       } catch (error) {
         lastError = error;
+        if (isNonRetryable(error)) {
+          break;
+        }
         retryState = incrementRetryState(retryState, MAX_RESOLVE_RETRIES);
 
         if (attempt < MAX_RESOLVE_RETRIES - 1 && !timedOut) {
@@ -89,24 +108,27 @@ export async function resolveQrWithRetry(
     }
 
     if (timedOut) {
+      const mapped = mapQrResolveError(
+        new ApiError("TIMEOUT", "Request timed out. Please try again.", 408),
+      );
+      const formatted = formatQrVisitorError({ ...mapped, code: "TIMEOUT" });
       return {
         kind: "failed",
         title: "Request timed out",
-        message: "Request timed out. Please try again.",
+        message: formatted.message,
+        code: "TIMEOUT",
         timedOut: true,
         retryState,
       };
     }
 
-    const message =
-      lastError instanceof ApiError
-        ? lastError.message
-        : "This visit could not be found.";
-
+    const mapped = mapQrResolveError(lastError);
+    const formatted = formatQrVisitorError(mapped);
     return {
       kind: "failed",
-      title: "QR code not recognized",
-      message,
+      title: formatted.title,
+      message: formatted.message,
+      code: mapped.code,
       timedOut: false,
       retryState,
     };

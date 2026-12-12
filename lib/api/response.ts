@@ -201,11 +201,19 @@ export function handleApiError(err: unknown) {
                   ? 400
           : err.code === "FORBIDDEN" || err.code === "LAST_OWNER"
             ? 403
-          : err.code === "BRANCH_CODE_TAKEN" || err.code === "BRANCH_CONFLICT"
+          : err.code === "BRANCH_CODE_TAKEN" ||
+              err.code === "BRANCH_CONFLICT" ||
+              err.code === "BATCH_IDENTITY_CONFLICT" ||
+              err.code === "BATCH_DUPLICATE"
             ? 409
             : 400;
 
-    const response = error(err.code, err.message, statusCode);
+    const response = error(
+      err.code,
+      err.message,
+      statusCode,
+      err.details !== undefined ? err.details : undefined,
+    );
 
     if (err.code === "RATE_LIMITED" && "retryAfterSeconds" in err) {
       response.headers.set(

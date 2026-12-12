@@ -16,6 +16,12 @@ export type VisitCheckInPolicyContext = {
   source: VisitCheckInPolicySource;
   userId?: string;
   now?: Date;
+  /**
+   * Rack Centre Odoo-linked visits use the approved access window
+   * ({@link assertVisitArrivalAllowed}) instead of branch office hours.
+   * Standard Entriss branches keep branch operating-hours enforcement.
+   */
+  skipBranchOperatingHours?: boolean;
 };
 
 export type VisitCheckInPolicyVisit = VisitStateSource & {
@@ -70,26 +76,28 @@ export function enforceVisitCheckInPolicy(
     throw new PolicyError("KIOSK_DISABLED", undefined, visit);
   }
 
-  const branchTimezone = visit.branch.timezone ?? undefined;
-  const visitHours = evaluateVisitHours(branchSettings, now, branchTimezone);
+  if (!context.skipBranchOperatingHours) {
+    const branchTimezone = visit.branch.timezone ?? undefined;
+    const visitHours = evaluateVisitHours(branchSettings, now, branchTimezone);
 
-  if (!visitHours.withinHours) {
-    console.info(
-      "[VISIT_HOURS_DEBUG]",
-      JSON.stringify({
-        visitId: visit.id ?? null,
-        branchId: visit.branchId ?? visit.branch.id ?? null,
-        timezone: branchTimezone ?? null,
-        startHour: branchSettings.allowedVisitStartHour,
-        endHour: branchSettings.allowedVisitEndHour,
-        nowIso: visitHours.nowIso,
-        currentMinutes: visitHours.currentMinutes,
-        startMinutes: visitHours.startMinutes,
-        endMinutes: visitHours.endMinutes,
-        operational: branchSettings,
-      }),
-    );
-    throw new PolicyError("OUTSIDE_VISIT_HOURS", undefined, visit);
+    if (!visitHours.withinHours) {
+      console.info(
+        "[VISIT_HOURS_DEBUG]",
+        JSON.stringify({
+          visitId: visit.id ?? null,
+          branchId: visit.branchId ?? visit.branch.id ?? null,
+          timezone: branchTimezone ?? null,
+          startHour: branchSettings.allowedVisitStartHour,
+          endHour: branchSettings.allowedVisitEndHour,
+          nowIso: visitHours.nowIso,
+          currentMinutes: visitHours.currentMinutes,
+          startMinutes: visitHours.startMinutes,
+          endMinutes: visitHours.endMinutes,
+          operational: branchSettings,
+        }),
+      );
+      throw new PolicyError("OUTSIDE_VISIT_HOURS", undefined, visit);
+    }
   }
 
   if (branchSettings.requireVisitorPhoto && !media.photoUrl) {

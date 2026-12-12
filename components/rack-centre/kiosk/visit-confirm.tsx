@@ -20,6 +20,10 @@ import {
 import { formatAccessClock } from "@/lib/rack-centre/access-window";
 import { runKioskCheckIn } from "@/lib/kiosk/kiosk-check-in-workflow";
 import {
+  resolveKioskBlocker,
+  statusClassForTone,
+} from "@/lib/kiosk/kiosk-blocker-messages";
+import {
   accessWindowSummary,
   deviceDeclarationLabel,
   kioskJourneyStates,
@@ -236,7 +240,24 @@ export function RackCentreVisitConfirm({
         (requirements.identityRequired && identityLabel !== "Verified");
       const hseBlocked = (requirements.hseRequired && !facts.hseAllowsCheckIn) || hseLabel === "Expired";
       setBlockedStep(!window.allowed || selected.visit.status !== "APPROVED" ? "validate" : identityBlocked || hseBlocked ? "compliance" : "validate");
-      setNotice(confirmProcessingNotice(facts) ?? decision.reason);
+      const noticeText = confirmProcessingNotice(facts) ?? decision.reason;
+      if (!window.allowed) {
+        const blocker = resolveKioskBlocker(
+          window.message.toLowerCase().includes("expir")
+            ? "ACCESS_WINDOW_EXPIRED"
+            : "ACCESS_TOO_EARLY",
+          noticeText,
+        );
+        setNotice(`${blocker.title}: ${blocker.message}`);
+      } else if (identityBlocked) {
+        const blocker = resolveKioskBlocker("IDENTITY_REQUIRED", noticeText);
+        setNotice(`${blocker.title}: ${blocker.message}`);
+      } else if (hseBlocked) {
+        const blocker = resolveKioskBlocker("HSE_REQUIRED", noticeText);
+        setNotice(`${blocker.title}: ${blocker.message}`);
+      } else {
+        setNotice(noticeText);
+      }
       return;
     }
 
@@ -270,8 +291,13 @@ export function RackCentreVisitConfirm({
         setBlockedStep("validate");
         return;
       }
-      setNotice(outcome.message);
-      setBlockedStep("validate");
+      const blocker = resolveKioskBlocker(outcome.code, outcome.message);
+      setNotice(`${blocker.title}: ${blocker.message}`);
+      setBlockedStep(
+        outcome.code === "IDENTITY_REQUIRED" || outcome.code === "HSE_REQUIRED"
+          ? "compliance"
+          : "validate",
+      );
     } finally {
       setCheckingIn(false);
     }
@@ -318,23 +344,53 @@ export function RackCentreVisitConfirm({
                 ? "Fingerprint enrolled"
                 : profile?.fingerprint.value === "Not enrolled"
                   ? "Fingerprint enrollment required"
-                  : "Fingerprint reader not ready"}
+                  : /WBF|Lite Client|Workstation|WebSDK|driver OK|agent/i.test(
+                        profile?.fingerprint.detail ?? "",
+                      )
+                    ? "Fingerprint runtime not ready"
+                    : "Fingerprint reader unavailable"}
             </strong>
             <span>
               {profile?.fingerprint.value === "Enrolled"
                 ? "Enrollment is on file for this visitor."
                 : profile?.fingerprint.detail ||
-                  "A reception officer will assist after you confirm."}
+                  "A reception officer will assist after you confirm. Check-in is not marked enrolled until a real capture succeeds."}
             </span>
           </div>
-          <span className={`status ${profile?.fingerprint.value === "Enrolled" ? "success" : "warning"}`}>
+          <span
+            className={statusClassForTone(
+              profile?.fingerprint.value === "Enrolled"
+                ? "ready"
+                : profile?.fingerprint.value === "Not enrolled"
+                  ? "warning"
+                  : "warning",
+            )}
+          >
             <i />
-            {profile?.fingerprint.value === "Enrolled" ? "Ready" : "Next step"}
+            {profile?.fingerprint.value === "Enrolled"
+              ? "Ready"
+              : profile?.fingerprint.value === "Not enrolled"
+                ? "Enrollment required"
+                : /ConfigManagerErrorCode 28/i.test(profile?.fingerprint.detail ?? "")
+                  ? "Driver missing"
+                  : /WBF|Lite Client|Workstation|WebSDK|driver OK/i.test(
+                        profile?.fingerprint.detail ?? "",
+                      )
+                    ? "SDK unavailable"
+                    : "Reader unavailable"}
           </span>
         </div>
         {notice ? (
           <p className="kiosk-find-error" role="alert">
             {notice}
+          </p>
+        ) : null}
+        {!notice && window.allowed && identity === "Verified" && (hse === "Valid" || hse === "Expiring soon") ? (
+          <p className="kiosk-find-note" role="status">
+            <span className={statusClassForTone("ready")}>
+              <i />
+              Ready for check-in
+            </span>
           </p>
         ) : null}
         <div className="kiosk-buttons">

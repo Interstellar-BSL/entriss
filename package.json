@@ -14,10 +14,14 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
-    "db:reset": "prisma migrate reset"
+    "db:reset": "prisma migrate reset",
+    "sync:hid-vendor": "node -e \"const fs=require('fs');const path=require('path');const dest='public/vendor/hid';fs.mkdirSync(dest,{recursive:true});const files=[['node_modules/@digitalpersona/websdk/dist/websdk.client.ui.min.js','websdk.client.ui.min.js'],['node_modules/@digitalpersona/fingerprint/dist/fingerprint.sdk.min.js','fingerprint.sdk.min.js']];for(const [src,name] of files){fs.copyFileSync(src,path.join(dest,name));console.log('synced',name);}\""
   },
   "dependencies": {
     "@azure/msal-node": "^5.2.4",
+    "@digitalpersona/devices": "^0.2.6",
+    "@digitalpersona/fingerprint": "^1.0.0",
+    "@digitalpersona/websdk": "^1.1.0",
     "@hookform/resolvers": "^5.4.0",
     "@microsoft/microsoft-graph-client": "^3.0.7",
     "@prisma/adapter-pg": "^7.8.0",

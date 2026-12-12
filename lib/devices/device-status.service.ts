@@ -163,6 +163,11 @@ export async function getDeviceIntegrationStatus(ctx: TenantContext) {
 
   return {
     organizationId: ctx.organizationId,
+    probedAt: probe.probedAt,
+    /** Always a live probe for this request — not a cached USB snapshot. */
+    freshness: "live" as const,
+    hostKind: probe.hostKind,
+    executionBoundary: probe.executionBoundary,
     probe,
     qr: qrStatus,
     fingerprint: fpStatus,
@@ -173,7 +178,7 @@ export async function getDeviceIntegrationStatus(ctx: TenantContext) {
     replacement: {
       qr: "Compatible USB keyboard-wedge scanners reuse the keyboard-wedge adapter. Camera scanners reuse browser-camera. No visitor lifecycle changes required.",
       fingerprint:
-        "A new reader needs an existing compatible adapter or a newly registered provider adapter. Templates are not assumed portable across vendors — re-enrollment is required when changing providers.",
+        "A new reader needs an existing compatible adapter or a newly registered provider adapter. Templates are not assumed portable across vendors — re-enrollment is required when changing providers. Browser enrollment requires HID DigitalPersona Lite Client/Workstation + WebSDK on the kiosk PC — Vercel cannot access local USB.",
     },
   };
 }

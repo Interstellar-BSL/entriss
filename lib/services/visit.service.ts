@@ -11,6 +11,7 @@ import { writeAuditLog } from "@/lib/audit/logger";
 import { buildPaginatedResult } from "@/lib/api/pagination";
 import { prisma } from "@/lib/db/client";
 import { assertVisitArrivalAllowed } from "@/lib/rack-centre/access-window.service";
+import { isRackCentrePocEnabled } from "@/lib/rack-centre/flag";
 import { assertHseForCheckIn } from "@/lib/rack-centre/hse.service";
 import { assertIdentityForCheckIn } from "@/lib/rack-centre/identity.service";
 import { publishVisitMovement } from "@/lib/rack-centre/odoo-outbound.service";
@@ -667,10 +668,18 @@ export async function checkInWithVisitId(
     visitorId: visitDetail.visitorId,
   });
 
+  const rackCentreEnabled = await isRackCentrePocEnabled(ctx.organizationId);
+  const rackCentreAccessLinked = Boolean(visitDetail.odooAccessRequestId);
+  // Rack Centre Odoo-linked visits follow the approved access window only —
+  // generic Entriss branch operating hours must not block them.
   enforceVisitCheckInPolicy(
     visitDetail,
     branchConfig.operational,
-    { source, userId: ctx.userId },
+    {
+      source,
+      userId: ctx.userId,
+      skipBranchOperatingHours: rackCentreEnabled && rackCentreAccessLinked,
+    },
   );
 
   await assertVisitArrivalAllowed(

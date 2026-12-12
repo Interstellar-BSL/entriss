@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   addBatchVisitorSchema,
   decideBatchDuplicate,
+  evaluateBatchIdentity,
   isInsideAccessWindow,
   splitVisitorName,
 } from "./batch-registration";
@@ -44,7 +45,7 @@ describe("decideBatchDuplicate", () => {
     );
   });
 
-  it("reuses an existing profile that is not on an active request", () => {
+  it("reuses an existing profile that is not on an active request when names match", () => {
     assert.equal(
       decideBatchDuplicate({
         matched: true,
@@ -53,6 +54,11 @@ describe("decideBatchDuplicate", () => {
           { accessRequestId: "req-old", reference: "REQ-OLD", windowEnd: closed },
         ],
         now,
+        identity: evaluateBatchIdentity({
+          enteredName: "Ada Lovelace",
+          existing: { firstName: "Ada", lastName: "Lovelace" },
+          matchedBy: "email",
+        }),
       }).outcome,
       "reuse",
     );
@@ -77,6 +83,60 @@ describe("decideBatchDuplicate", () => {
     });
     assert.equal(decision.outcome, "active-elsewhere");
   });
+
+  it("requires resolution when the same email has a different name", () => {
+    const identity = evaluateBatchIdentity({
+      enteredName: "Bello Yahaya",
+      existing: { firstName: "Samuel", lastName: "Adebanji" },
+      matchedBy: "email",
+    });
+    const decision = decideBatchDuplicate({
+      matched: true,
+      targetRequestId: "req-1",
+      links: [],
+      now,
+      identity,
+    });
+    assert.equal(decision.outcome, "identity-conflict");
+  });
+
+  it("reuses after an authorized same-person confirmation", () => {
+    const identity = evaluateBatchIdentity({
+      enteredName: "Bello Yahaya",
+      existing: { firstName: "Samuel", lastName: "Adebanji" },
+      matchedBy: "email",
+    });
+    assert.equal(
+      decideBatchDuplicate({
+        matched: true,
+        targetRequestId: "req-1",
+        links: [],
+        now,
+        identity,
+        identityResolution: "reuse_confirmed",
+      }).outcome,
+      "reuse",
+    );
+  });
+
+  it("creates a separate profile after an authorized different-person confirmation", () => {
+    const identity = evaluateBatchIdentity({
+      enteredName: "Bello Yahaya",
+      existing: { firstName: "Samuel", lastName: "Adebanji" },
+      matchedBy: "email",
+    });
+    assert.equal(
+      decideBatchDuplicate({
+        matched: true,
+        targetRequestId: "req-1",
+        links: [],
+        now,
+        identity,
+        identityResolution: "create_separate",
+      }).outcome,
+      "create",
+    );
+  });
 });
 
 describe("addBatchVisitorSchema", () => {
@@ -98,5 +158,13 @@ describe("addBatchVisitorSchema", () => {
 
     const refused = addBatchVisitorSchema.safeParse({ ...visitor, operatorConfirmed: false });
     assert.equal(refused.success, false);
+  });
+
+  it("accepts an identity resolution for conflict handling", () => {
+    const accepted = addBatchVisitorSchema.safeParse({
+      ...visitor,
+      identityResolution: "create_separate",
+    });
+    assert.equal(accepted.success, true);
   });
 });

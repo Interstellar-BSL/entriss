@@ -1,4 +1,5 @@
 import type { NormalizedQrScan } from "@/lib/devices/types";
+import { extractQrTokenFromPayload } from "@/lib/kiosk/qr-wedge";
 
 /**
  * Normalize any adapter payload into the same scan shape.
@@ -10,7 +11,7 @@ export function normalizeQrPayload(
   provider: string,
   capturedAt = new Date().toISOString(),
 ): NormalizedQrScan {
-  const token = rawPayload.trim();
+  const token = extractQrTokenFromPayload(rawPayload);
   return {
     rawPayload,
     token,
@@ -25,7 +26,7 @@ export function validateQrPayloadShape(rawPayload: string): {
   token: string;
   reason?: string;
 } {
-  const token = rawPayload.trim();
+  const token = extractQrTokenFromPayload(rawPayload);
   if (!token) {
     return { ok: false, token: "", reason: "Empty QR payload" };
   }

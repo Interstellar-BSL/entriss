@@ -59,10 +59,19 @@ export function KStatus({
   value: string;
 }) {
   const tone =
-    ["Verified", "Valid"].includes(value) || value.startsWith("Valid until")
+    ["Verified", "Valid", "Enrolled", "Ready"].includes(value) || value.startsWith("Valid until")
       ? "ok"
-      : ["Pending", "Expiring soon", "Not started", "Not recorded", "Next step"].includes(value) ||
-          value.startsWith("Opens")
+      : [
+            "Pending",
+            "Expiring soon",
+            "Not started",
+            "Not recorded",
+            "Next step",
+            "Not enrolled",
+            "Not available",
+          ].includes(value) ||
+          value.startsWith("Opens") ||
+          value.startsWith("Too early")
         ? "warning"
         : "danger";
 

@@ -26,6 +26,7 @@ import {
   visitorIdentitySnapshot,
   type IdentitySnapshot,
 } from "@/lib/rack-centre/identity.service";
+import { sendArrivalQrEmail } from "@/lib/rack-centre/arrival-qr-email";
 import { sendPreCheckInInvitationEmail } from "@/lib/rack-centre/invitation-email";
 import {
   RETURNING_AUDIT,
@@ -34,7 +35,9 @@ import {
   readVisitorDesignation,
   type ReturningAssessment,
 } from "@/lib/rack-centre/returning-visitor";
+import { storedImageUrl } from "@/lib/rack-centre/stored-image";
 import { issueVisitQrAfterPreCheckIn } from "@/lib/services/qr.service";
+import { recordVisitEvent } from "@/lib/services/internal/visit-events";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { requirePermission, type TenantContext } from "@/lib/tenant/tenant-context";
 import type { PreCheckInDraft } from "@/components/rack-centre/precheckin/types";
@@ -47,6 +50,7 @@ const visitorSelect = {
   email: true,
   phone: true,
   company: true,
+  photoUrl: true,
   isActive: true,
   deletedAt: true,
 } as const;
@@ -94,7 +98,7 @@ function deniedAccess(
 }
 
 function asDraftJson(draft: PreCheckInDraft): Prisma.InputJsonValue {
-  return { ...draft } as Prisma.InputJsonValue;
+  return { ...draft } as unknown as Prisma.InputJsonValue;
 }
 
 function personName(visitor: { firstName: string; lastName: string }) {
@@ -260,6 +264,7 @@ function toView(
       email: string | null;
       phone: string | null;
       company: string | null;
+      photoUrl?: string | null;
     };
   },
   now: Date,
@@ -279,6 +284,11 @@ function toView(
     company: row.visitor.company ?? row.accessRequest.companyName ?? "",
     designation: extras.designation,
   });
+  const profilePhoto = storedImageUrl(row.visitor.photoUrl);
+  if (!storedImageUrl(draft.photoDataUrl) && profilePhoto) {
+    draft.photoDataUrl = profilePhoto;
+    draft.photoName = draft.photoName || "Profile photo on file";
+  }
   draft.step = row.currentStep;
   draft.submitted = row.status === "COMPLETED";
   return {
@@ -534,6 +544,13 @@ export async function completePreCheckIn(
     acknowledged: true,
   });
 
+  await persistPreCheckInMedia({
+    organizationId: row.organizationId,
+    visitorId: row.visitorId,
+    visitId: projected.visitId,
+    draft,
+  });
+
   await prisma.preCheckIn.update({
     where: { id: row.id },
     data: {
@@ -541,7 +558,14 @@ export async function completePreCheckIn(
       completedAt: now,
       currentStep: 4,
       completionPercentage: 100,
-      draftData: asDraftJson({ ...draft, step: 4, submitted: true, visitorName: personName(visitor) }),
+      draftData: asDraftJson({
+        ...draft,
+        step: 4,
+        submitted: true,
+        visitorName: personName(visitor),
+        // Keep the data URL for the completed record so kiosk/media can recover it.
+        photoDataUrl: storedImageUrl(draft.photoDataUrl) ?? draft.photoDataUrl,
+      }),
       lastSavedAt: now,
     },
   });
@@ -556,14 +580,71 @@ export async function completePreCheckIn(
         visitorName: personName(visitor),
         reference,
         visitId: projected.visitId,
+        photoPersisted: Boolean(storedImageUrl(draft.photoDataUrl)),
+        documentCount: draft.documents.length,
       },
     });
   } catch (error) {
     console.error("[precheckin] completion audit failed", error);
   }
   await attachCompletionQr(row);
+  try {
+    await sendArrivalQrEmail({
+      organizationId: row.organizationId,
+      preCheckInId: row.id,
+      kind: "initial",
+    });
+  } catch (error) {
+    console.error("[precheckin] arrival QR email failed", error);
+  }
   const refreshed = await findByToken(token);
   return { ok: true, view: await present(refreshed ?? row, now) };
+}
+
+async function persistPreCheckInMedia(input: {
+  organizationId: string;
+  visitorId: string;
+  visitId: string;
+  draft: PreCheckInDraft;
+}) {
+  const photoUrl = storedImageUrl(input.draft.photoDataUrl);
+  if (photoUrl) {
+    await prisma.visitor.update({
+      where: { id: input.visitorId },
+      data: { photoUrl },
+    });
+  }
+
+  const documents = input.draft.documents
+    .map((document) => {
+      const imageUrl = storedImageUrl(document.imageUrl);
+      if (!imageUrl) {
+        return null;
+      }
+      return {
+        id: `precheck-doc-${document.label.slice(0, 24) || "id"}`,
+        type: "document",
+        imageUrl,
+        label: document.label || "Identification document",
+        capturedAt: new Date().toISOString(),
+      };
+    })
+    .filter((document): document is NonNullable<typeof document> => document !== null);
+
+  if (!photoUrl && documents.length === 0) {
+    return;
+  }
+
+  await recordVisitEvent(
+    input.organizationId,
+    input.visitId,
+    "check_in.capture",
+    {
+      source: "pre_check_in",
+      photoUrl: photoUrl ?? undefined,
+      documents: documents.length > 0 ? documents : undefined,
+    },
+  );
 }
 
 export async function readPreCheckInQr(token: string): Promise<

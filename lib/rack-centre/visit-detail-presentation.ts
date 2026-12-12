@@ -1,26 +1,9 @@
 import { normalizeCapturedDocuments } from "@/lib/visits/check-in-media";
+import { storedImageUrl } from "@/lib/rack-centre/stored-image";
 
 export type VisitQrState = "not_issued" | "active" | "expired" | "revoked";
 
-/** A stored image URL or data URL. A filename is not a captured photo. */
-export function storedImageUrl(value: unknown): string | null {
-  if (typeof value !== "string") {
-    return null;
-  }
-  const text = value.trim();
-  if (!text || text.length > 2_000_000) {
-    return null;
-  }
-  if (
-    text.startsWith("data:image/") ||
-    text.startsWith("https://") ||
-    text.startsWith("http://") ||
-    text.startsWith("/")
-  ) {
-    return text;
-  }
-  return null;
-}
+export { storedImageUrl };
 
 export function capturedVisitPhoto(
   events: ReadonlyArray<{ payload: unknown }>,

@@ -8,6 +8,7 @@ import {
   RackCentreVisitConfirm,
   type ConfirmVisitContext,
 } from "@/components/rack-centre/kiosk/visit-confirm";
+import { RackCentreStatusBadge } from "@/components/rack-centre/status-badge";
 import { ApiError } from "@/lib/api/client";
 import { getOrganizationSettings } from "@/lib/api/settings";
 import { getRackCentreVisitDetail, searchVisits } from "@/lib/api/visits";
@@ -206,7 +207,8 @@ export function RackCentreFindVisitFlow({ onBack }: { onBack: () => void }) {
                       <strong>Request {item.reference}</strong>
                       <span>{item.windowLabel}</span>
                       <span>{item.location}</span>
-                      <span>{item.eligibility}</span>
+                      <RackCentreStatusBadge status={item.eligibility} />
+                      <RackCentreStatusBadge visitStatus={item.visit.status} />
                     </button>
                   ))}
                 </div>

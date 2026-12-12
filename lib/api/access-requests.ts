@@ -117,6 +117,7 @@ export function addAccessRequestVisitor(
     designation?: string;
     reason: string;
     operatorConfirmed: boolean;
+    identityResolution?: "reuse_confirmed" | "create_separate";
   },
 ) {
   return apiFetch<{

@@ -309,9 +309,15 @@ export function PreCheckInExperience({ token }: { token: string }) {
         return;
       }
       const assessment = asAssessment(returning);
-      const photoName = draft.photoName || (assessment.returning ? "Profile on file" : "");
-      if (!photoName) {
-        setNotice("Choose a photo to continue. Only the filename is kept.");
+      const photo = draft.photoDataUrl?.trim() ?? "";
+      const hasPhoto =
+        photo.startsWith("data:image/") ||
+        photo.startsWith("https://") ||
+        photo.startsWith("http://") ||
+        photo.startsWith("/");
+      const photoName = draft.photoName || (hasPhoto ? "Visitor photo" : "");
+      if (!hasPhoto) {
+        setNotice("Upload a visitor photo to continue. A filename alone is not enough.");
         return;
       }
       if (assessment.identityReuse === "reuse" && !draft.policiesAcknowledged) {
@@ -498,13 +504,84 @@ export function PreCheckInExperience({ token }: { token: string }) {
                         Photo
                         <input
                           type="file"
-                          accept="image/*"
-                          onChange={(event) =>
-                            update({ photoName: event.target.files?.[0]?.name ?? "" })
-                          }
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (!file) {
+                              update({ photoName: "", photoDataUrl: "" });
+                              return;
+                            }
+                            if (file.size > 1_200_000) {
+                              setNotice("Choose a photo smaller than about 1 MB.");
+                              event.target.value = "";
+                              return;
+                            }
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              const result = typeof reader.result === "string" ? reader.result : "";
+                              if (!result.startsWith("data:image/")) {
+                                setNotice("That file could not be read as an image.");
+                                return;
+                              }
+                              update({ photoName: file.name, photoDataUrl: result });
+                              setNotice(null);
+                            };
+                            reader.onerror = () => setNotice("The photo could not be read.");
+                            reader.readAsDataURL(file);
+                          }}
                         />
                       </label>
                     </div>
+                    {draft.photoDataUrl?.startsWith("data:image/") ? (
+                      <div className="photo-profile" style={{ marginTop: 12 }}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={draft.photoDataUrl}
+                          alt="Uploaded visitor photo"
+                          width={72}
+                          height={72}
+                          style={{ borderRadius: 10, objectFit: "cover" }}
+                        />
+                        <span className="field-hint">Photo ready for arrival check-in.</span>
+                      </div>
+                    ) : null}
+                    <label className="field" style={{ marginTop: 15 }}>
+                      Identification document (optional)
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (!file) {
+                            update({ documents: [] });
+                            return;
+                          }
+                          if (file.size > 1_200_000) {
+                            setNotice("Choose a document image smaller than about 1 MB.");
+                            event.target.value = "";
+                            return;
+                          }
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const result = typeof reader.result === "string" ? reader.result : "";
+                            if (!result.startsWith("data:image/")) {
+                              setNotice("That document could not be read as an image.");
+                              return;
+                            }
+                            update({
+                              documents: [{ label: file.name || "Identification document", imageUrl: result }],
+                            });
+                            setNotice(null);
+                          };
+                          reader.onerror = () => setNotice("The document could not be read.");
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                      <span className="field-hint">
+                        Upload a government ID image when required by site policy.
+                        {draft.documents.length > 0 ? " Document attached." : ""}
+                      </span>
+                    </label>
                     <label className="field" style={{ marginTop: 15 }}>
                       Device declaration
                       <textarea
@@ -514,8 +591,8 @@ export function PreCheckInExperience({ token }: { token: string }) {
                         maxLength={500}
                       />
                       <span className="field-hint">
-                        Only the filename is kept. The image is not uploaded.
-                        {returning?.recognised ? " A returning visitor can continue without choosing a new file." : ""}
+                        The photo is stored securely for this visit.
+                        {returning?.recognised ? " A returning visitor can keep the photo already on file." : ""}
                       </span>
                     </label>
                     {returning?.identityReuse === "reuse" ? (
@@ -671,7 +748,19 @@ export function PreCheckInExperience({ token }: { token: string }) {
                     </div>
                     <div className="summary-line">
                       <span>Photo</span>
-                      <strong>{draft.photoName || "—"}</strong>
+                      <strong>
+                        {draft.photoDataUrl?.startsWith("data:image/")
+                          ? draft.photoName || "Uploaded"
+                          : draft.photoName || "—"}
+                      </strong>
+                    </div>
+                    <div className="summary-line">
+                      <span>ID document</span>
+                      <strong>
+                        {draft.documents.length > 0
+                          ? draft.documents.map((document) => document.label).join(", ")
+                          : "Not provided"}
+                      </strong>
                     </div>
                     <div className="summary-line">
                       <span>Devices</span>

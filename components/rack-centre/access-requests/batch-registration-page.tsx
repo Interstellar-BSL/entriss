@@ -89,6 +89,12 @@ export function BatchRegistrationPage() {
   const [added, setAdded] = useState<AddedVisitor | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
+  const [identityConflict, setIdentityConflict] = useState<{
+    message: string;
+    existingName: string | null;
+    enteredName: string;
+    matchedBy: string;
+  } | null>(null);
 
   busyRef.current = busy;
   selectedRef.current = selected;
@@ -182,7 +188,7 @@ export function BatchRegistrationPage() {
     setReviewOpen(true);
   }
 
-  async function confirmAdd() {
+  async function confirmAdd(identityResolution?: "reuse_confirmed" | "create_separate") {
     if (!selected || busyRef.current) {
       return;
     }
@@ -196,6 +202,7 @@ export function BatchRegistrationPage() {
         phone: form.phone.trim(),
         reason: form.reason.trim(),
         operatorConfirmed: true,
+        ...(identityResolution ? { identityResolution } : {}),
       });
       const visitor = result.visitor;
       setSelected((current) =>
@@ -218,9 +225,29 @@ export function BatchRegistrationPage() {
           : null,
       });
       setReviewOpen(false);
+      setIdentityConflict(null);
       setRetryError(null);
     } catch (error) {
-      setFormError(error instanceof ApiError ? error.message : "The visitor could not be added.");
+      if (error instanceof ApiError && error.code === "BATCH_IDENTITY_CONFLICT") {
+        const details =
+          error.details && typeof error.details === "object"
+            ? (error.details as {
+                existingName?: string | null;
+                enteredName?: string;
+                matchedBy?: string;
+              })
+            : {};
+        setIdentityConflict({
+          message: error.message,
+          existingName: details.existingName ?? null,
+          enteredName: details.enteredName ?? `${form.firstName} ${form.lastName}`.trim(),
+          matchedBy: details.matchedBy ?? "email",
+        });
+        setReviewOpen(false);
+        setFormError(null);
+      } else {
+        setFormError(error instanceof ApiError ? error.message : "The visitor could not be added.");
+      }
     } finally {
       setBusy(false);
     }
@@ -252,6 +279,71 @@ export function BatchRegistrationPage() {
     setFormError(null);
     setReviewOpen(false);
     setRetryError(null);
+    setIdentityConflict(null);
+  }
+
+  if (identityConflict) {
+    return (
+      <RackCentreScreen
+        section="Visitor Operations"
+        title="Identity conflict"
+        description="An existing profile matched the contact details, but the name is different."
+      >
+        <section className="panel form-card" style={{ maxWidth: 640 }}>
+          <div className="warning-box" role="alert">
+            <RackIcon name="alert" />
+            <div>
+              <strong>Do not silently merge these visitors</strong>
+              <span>{identityConflict.message}</span>
+            </div>
+          </div>
+          <div className="approved-box" style={{ marginTop: 16 }}>
+            <div>
+              <span>Existing profile</span>
+              <strong>{identityConflict.existingName ?? "Unknown"}</strong>
+            </div>
+            <div>
+              <span>Entered name</span>
+              <strong>{identityConflict.enteredName}</strong>
+            </div>
+            <div>
+              <span>Matched by</span>
+              <strong>{identityConflict.matchedBy}</strong>
+            </div>
+          </div>
+          <p className="hint" style={{ marginTop: 16 }}>
+            Choose an authorized resolution. Reusing keeps the original profile name unchanged.
+            Creating a separate profile leaves the original visitor untouched.
+          </p>
+          <div className="portal-actions" style={{ marginTop: 20, gap: 10, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy}
+              onClick={() => void confirmAdd("reuse_confirmed")}
+            >
+              {busy ? "Saving…" : "Same person — reuse profile"}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => void confirmAdd("create_separate")}
+            >
+              Different person — create separate profile
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => setIdentityConflict(null)}
+            >
+              Cancel
+            </button>
+          </div>
+        </section>
+      </RackCentreScreen>
+    );
   }
 
   if (added) {

@@ -1,4 +1,5 @@
 import type { VisitEventRecord } from "@/lib/services/internal/visit-include";
+import { storedImageUrl } from "@/lib/rack-centre/stored-image";
 
 export interface VisitCapturedDocumentRecord {
   id: string;
@@ -87,9 +88,9 @@ export function extractCheckInMediaFromVisit(input: {
 
   const events = input.events ?? [];
   let photoUrl =
-    input.media?.photoUrl ??
-    input.media?.photo ??
-    input.visitor.photoUrl ??
+    storedImageUrl(input.media?.photoUrl) ??
+    storedImageUrl(input.media?.photo) ??
+    storedImageUrl(input.visitor.photoUrl) ??
     null;
   let documents = normalizeCapturedDocuments(input.media?.documents);
 
@@ -103,12 +104,12 @@ export function extractCheckInMediaFromVisit(input: {
       typeof payload.photoUrl === "string" &&
       payload.photoUrl.trim().length > 0
     ) {
-      photoUrl = payload.photoUrl;
+      photoUrl = storedImageUrl(payload.photoUrl) ?? photoUrl;
     } else if (
       typeof payload.photo === "string" &&
       payload.photo.trim().length > 0
     ) {
-      photoUrl = payload.photo;
+      photoUrl = storedImageUrl(payload.photo) ?? photoUrl;
     }
 
     const payloadDocuments = normalizeCapturedDocuments(payload.documents);
