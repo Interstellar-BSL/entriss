@@ -1,0 +1,143 @@
+{
+  "startedAt": "2026-12-13T00:50:04.721Z",
+  "labBaseUrl": "https://127.0.0.1",
+  "mode": "live",
+  "organization": {
+    "id": "cmximd75b0000qo25q8pfh5tg",
+    "name": "Rack Centre",
+    "slug": "rack-centre"
+  },
+  "testVisitor": {
+    "visitorId": "434755cc-42eb-40aa-8ce1-c77c91530776",
+    "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+    "name": "Dev Leumas",
+    "company": "Rack Centre Ltd",
+    "visitStatus": "APPROVED",
+    "windowStart": "2026-11-23T07:20:00.000Z",
+    "windowEnd": "2026-12-18T07:00:00.000Z",
+    "scheduledAt": "2026-11-23T07:20:00.000Z",
+    "expectedLoginId": "e_910465027",
+    "expectedUserId": "910465027",
+    "expectedStart": "2026-11-23T07:20:00.00Z",
+    "expectedExpiry": "2026-12-18T07:00:00.00Z"
+  },
+  "beforeSync": {
+    "existingByLogin": null
+  },
+  "firstEnsure": {
+    "biostarUserId": "910465027",
+    "loginId": "e_910465027",
+    "created": false,
+    "updated": true
+  },
+  "retrievalAfterFirst": {
+    "userId": "910465027",
+    "name": "Dev Leumas",
+    "loginId": "e_910465027",
+    "disabled": false,
+    "startDatetime": "2026-11-23T07:20:00.00Z",
+    "expiryDatetime": "2026-12-18T07:00:00.00Z"
+  },
+  "linkAfterFirst": {
+    "biostarUserId": "910465027",
+    "loginId": "e_910465027",
+    "lastVisitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+    "lastSyncedAt": "2026-12-13T00:50:11.075Z"
+  },
+  "secondEnsure": {
+    "biostarUserId": "910465027",
+    "loginId": "e_910465027",
+    "created": false,
+    "updated": true
+  },
+  "retrievalAfterSecond": {
+    "userId": "910465027",
+    "name": "Dev Leumas",
+    "loginId": "e_910465027",
+    "disabled": false,
+    "startDatetime": "2026-11-23T07:20:00.00Z",
+    "expiryDatetime": "2026-12-18T07:00:00.00Z"
+  },
+  "linkAfterSecond": {
+    "biostarUserId": "910465027",
+    "loginId": "e_910465027",
+    "lastVisitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+    "lastSyncedAt": "2026-12-13T00:50:14.457Z"
+  },
+  "duplicateCheck": {
+    "searchLoginId": "e_910465027",
+    "matchedUserId": null,
+    "matchesStoredRef": false,
+    "sameIdAcrossRuns": true,
+    "firstCreated": false,
+    "secondCreated": false,
+    "secondUpdated": true
+  },
+  "integrationConnection": {
+    "status": "CONNECTED",
+    "lastSuccessAt": "2026-12-13T00:50:15.434Z",
+    "lastError": null
+  },
+  "auditEvidence": [
+    {
+      "id": "cmxl4n5li0003h4253wxi2t4a",
+      "action": "BIOSTAR_USER_UPSERTED",
+      "resourceType": "Visitor",
+      "resourceId": "434755cc-42eb-40aa-8ce1-c77c91530776",
+      "createdAt": "2026-12-13T00:50:15.702Z",
+      "metadata": {
+        "created": false,
+        "loginId": "e_910465027",
+        "updated": true,
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "biostarUserId": "910465027"
+      }
+    },
+    {
+      "id": "cmxl4n36g0001h425gt4y6s5h",
+      "action": "BIOSTAR_USER_UPSERTED",
+      "resourceType": "Visitor",
+      "resourceId": "434755cc-42eb-40aa-8ce1-c77c91530776",
+      "createdAt": "2026-12-13T00:50:12.568Z",
+      "metadata": {
+        "created": false,
+        "loginId": "e_910465027",
+        "updated": true,
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "biostarUserId": "910465027"
+      }
+    },
+    {
+      "id": "cmxl4mcmo00013c258nrpphc0",
+      "action": "BIOSTAR_USER_SYNC_FAILED",
+      "resourceType": "Visitor",
+      "resourceId": "434755cc-42eb-40aa-8ce1-c77c91530776",
+      "createdAt": "2026-12-13T00:49:38.160Z",
+      "metadata": {
+        "message": "Transaction API error: Unable to start a transaction in the given time.",
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f"
+      }
+    }
+  ],
+  "validityCheck": {
+    "expectedName": "Dev Leumas",
+    "actualName": "Dev Leumas",
+    "nameMatches": true,
+    "expectedLoginId": "e_910465027",
+    "actualLoginId": "e_910465027",
+    "loginMatches": true,
+    "expectedStart": "2026-11-23T07:20:00.00Z",
+    "actualStart": "2026-11-23T07:20:00.00Z",
+    "expectedExpiry": "2026-12-18T07:00:00.00Z",
+    "actualExpiry": "2026-12-18T07:00:00.00Z",
+    "startMatches": true,
+    "expiryMatches": true
+  },
+  "finishedAt": "2026-12-13T00:50:16.864Z",
+  "verdict": {
+    "createdOrLinked": true,
+    "idempotent": true,
+    "retrievalOk": true,
+    "linkPersisted": true
+  }
+}

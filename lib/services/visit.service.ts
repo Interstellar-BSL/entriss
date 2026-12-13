@@ -14,7 +14,10 @@ import { assertVisitArrivalAllowed } from "@/lib/rack-centre/access-window.servi
 import { isRackCentrePocEnabled } from "@/lib/rack-centre/flag";
 import { assertHseForCheckIn } from "@/lib/rack-centre/hse.service";
 import { assertIdentityForCheckIn } from "@/lib/rack-centre/identity.service";
-import { publishVisitMovement } from "@/lib/rack-centre/odoo-outbound.service";
+import {
+  assertOdooVisitorReadyForOperationalSync,
+  publishVisitMovement,
+} from "@/lib/rack-centre/odoo-outbound.service";
 import {
   isRackCentreDataIsolated,
   rackCentreVisitWhere,
@@ -349,6 +352,7 @@ export async function checkInVisit(
   visitId: string,
 ): Promise<Visit> {
   checkInVisitSchema.parse({ visitId });
+  await assertOdooVisitorReadyForOperationalSync(ctx.organizationId, visitId);
 
   const visit = await updateVisitStatus(ctx, visitId, {
     status: VisitStatus.CHECKED_IN,
@@ -362,6 +366,7 @@ export async function checkOutVisit(
   visitId: string,
 ): Promise<Visit> {
   checkOutVisitSchema.parse({ visitId });
+  await assertOdooVisitorReadyForOperationalSync(ctx.organizationId, visitId);
 
   const visit = await updateVisitStatus(ctx, visitId, {
     status: VisitStatus.CHECKED_OUT,
@@ -588,6 +593,8 @@ async function completeVisitCheckIn(
   eventName: string,
   eventMeta: { method: string },
 ) {
+  await assertOdooVisitorReadyForOperationalSync(ctx.organizationId, visit.id);
+
   const updated = await updateVisitStatus(ctx, visit.id, {
     status: VisitStatus.CHECKED_IN,
   });
@@ -645,7 +652,7 @@ export async function checkInWithVisitId(
     });
   }
 
-  const visitDetail = await getVisitDetailById(ctx, visitId);
+  let visitDetail = await getVisitDetailById(ctx, visitId);
   const branchConfig = await resolveBranchConfig(ctx, visitDetail.branchId);
 
   console.info(
@@ -670,11 +677,35 @@ export async function checkInWithVisitId(
 
   const rackCentreEnabled = await isRackCentrePocEnabled(ctx.organizationId);
   const rackCentreAccessLinked = Boolean(visitDetail.odooAccessRequestId);
+
+  // Rack Centre: restore a valid pre-check-in photo onto the visitor/visit
+  // before photo policy runs (filenames alone never count).
+  if (rackCentreEnabled) {
+    const { recoverPreCheckInPhotoForVisit } = await import(
+      "@/lib/rack-centre/precheckin-photo-recovery"
+    );
+    const recovery = await recoverPreCheckInPhotoForVisit({
+      organizationId: ctx.organizationId,
+      visitorId: visitDetail.visitorId,
+      visitId: visitDetail.id,
+    });
+    if (recovery.recovered) {
+      visitDetail = await getVisitDetailById(ctx, visitId);
+    }
+  }
+
+  // Rack Centre arrival always requires a real visitor photograph for
+  // officer identity confirmation. Other orgs keep their branch settings.
+  const operationalForPolicy =
+    rackCentreEnabled && rackCentreAccessLinked
+      ? { ...branchConfig.operational, requireVisitorPhoto: true }
+      : branchConfig.operational;
+
   // Rack Centre Odoo-linked visits follow the approved access window only —
   // generic Entriss branch operating hours must not block them.
   enforceVisitCheckInPolicy(
     visitDetail,
-    branchConfig.operational,
+    operationalForPolicy,
     {
       source,
       userId: ctx.userId,
@@ -737,6 +768,7 @@ export async function checkOutWithVisitId(
 
   const visit = await getVisitById(ctx, visitId);
   validateVisitForCheckOut(visit);
+  await assertOdooVisitorReadyForOperationalSync(ctx.organizationId, visit.id);
 
   const updated = await updateVisitStatus(ctx, visit.id, {
     status: VisitStatus.CHECKED_OUT,
@@ -782,6 +814,7 @@ export async function checkOutWithQR(
 
   const visit = await getVisitById(ctx, resolvedVisit.id);
   validateVisitForCheckOut(visit);
+  await assertOdooVisitorReadyForOperationalSync(ctx.organizationId, visit.id);
 
   const updated = await updateVisitStatus(ctx, visit.id, {
     status: VisitStatus.CHECKED_OUT,

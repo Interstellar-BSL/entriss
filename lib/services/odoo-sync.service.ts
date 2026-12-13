@@ -1,4 +1,8 @@
 import { prisma } from "@/lib/db/client";
+import {
+  ODOO_INBOUND_OVERLAP_MS,
+  ODOO_MIN_POLL_INTERVAL_MS,
+} from "@/lib/integrations/odoo/odoo-config";
 import type { OdooImportIssue } from "@/lib/integrations/odoo/odoo-dto";
 import {
   getOdooClient,
@@ -121,17 +125,44 @@ async function recordFailedFetch(ctx: TenantContext, message: string) {
   });
 }
 
+function toUpdatedSinceParam(watermark: Date): string {
+  return watermark.toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
 /**
  * Pulls approved access requests from Odoo once and persists them.
- * This does not schedule, poll, or repeat the pull.
+ * Uses updated_since + stored watermark when available (API v2.0).
+ * Respects the one-per-minute polling limit. Does not schedule itself.
  */
 export async function syncOdooAccessRequests(
   ctx: TenantContext,
-  options?: { client?: OdooClient },
+  options?: { client?: OdooClient; full?: boolean; trigger?: "MANUAL" | "POLL" },
 ): Promise<OdooManualSyncResult> {
   requirePermission(ctx, PERMISSIONS.INTEGRATION_SYNC);
   await assertRackCentreEnabled(ctx);
   await abandonStaleSyncRuns(ctx.organizationId);
+  const syncTrigger = options?.trigger ?? "MANUAL";
+
+  const settings = await prisma.organizationSettings.findUnique({
+    where: { organizationId: ctx.organizationId },
+    select: { odooInboundWatermark: true, odooLastInboundSyncAt: true },
+  });
+  const now = new Date();
+  if (
+    settings?.odooLastInboundSyncAt &&
+    now.getTime() - settings.odooLastInboundSyncAt.getTime() < ODOO_MIN_POLL_INTERVAL_MS
+  ) {
+    throw new ServiceError(
+      "ODOO_SYNC_RATE_LIMITED",
+      "Odoo approved requests may be polled at most once per minute.",
+    );
+  }
+
+  await prisma.organizationSettings.upsert({
+    where: { organizationId: ctx.organizationId },
+    update: { odooLastInboundSyncAt: now },
+    create: { organizationId: ctx.organizationId, odooLastInboundSyncAt: now },
+  });
 
   let client: OdooClient;
   try {
@@ -142,49 +173,79 @@ export async function syncOdooAccessRequests(
     throw failure;
   }
 
+  const syncStartedAt = now;
+  const query: Parameters<OdooClient["collectApprovedAccessRequests"]>[0] = {};
+  if (!options?.full && settings?.odooInboundWatermark) {
+    const since = new Date(settings.odooInboundWatermark.getTime() - ODOO_INBOUND_OVERLAP_MS);
+    query.updatedSince = toUpdatedSinceParam(since);
+  }
+
   let collected: Awaited<ReturnType<OdooClient["collectApprovedAccessRequests"]>>;
   try {
-    collected = await client.collectApprovedAccessRequests();
+    collected = await client.collectApprovedAccessRequests(query);
   } catch (error) {
     const failure = odooFailure(error);
     await recordFailedFetch(ctx, failure.message);
     throw failure;
   }
 
-  const run = await withManualSyncRun(ctx, async (syncRunId) => {
-    const results: OdooImportResult[] = [];
-    let processed = 0;
-    const noteProgress = async () => {
-      processed += 1;
-      if (processed === 1 || processed % 10 === 0) {
-        await recordSyncProgress(syncRunId, processed);
+  const run = await withManualSyncRun(
+    ctx,
+    async (syncRunId) => {
+      const results: OdooImportResult[] = [];
+      let processed = 0;
+      const noteProgress = async () => {
+        processed += 1;
+        if (processed === 1 || processed % 10 === 0) {
+          await recordSyncProgress(syncRunId, processed);
+        }
+      };
+      for (const issues of collected.rejected) {
+        results.push(
+          rejectedImport(
+            issues[0]?.message ?? "Odoo rejected this access request",
+            issues,
+          ),
+        );
+        await noteProgress();
       }
-    };
-    for (const issues of collected.rejected) {
-      results.push(
-        rejectedImport(
-          issues[0]?.message ?? "Odoo rejected this access request",
-          issues,
-        ),
-      );
-      await noteProgress();
-    }
-    for (const dto of collected.requests) {
-      const issues: OdooImportIssue[] = [];
-      const draft = mapOdooAccessRequest(dto, issues);
-      try {
-        const saved = await importOdooAccessRequest(ctx, draft, { syncRunId });
-        results.push({ ...saved, issues: [...draft.issues, ...saved.issues] });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "Import failed";
-        results.push(rejectedImport(message));
+      for (const dto of collected.requests) {
+        const issues: OdooImportIssue[] = [];
+        const draft = mapOdooAccessRequest(dto, issues);
+        try {
+          const saved = await importOdooAccessRequest(ctx, draft, { syncRunId });
+          results.push({ ...saved, issues: [...draft.issues, ...saved.issues] });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Import failed";
+          results.push(rejectedImport(message));
+        }
+        await noteProgress();
       }
-      await noteProgress();
-    }
-    return results;
-  });
+      return results;
+    },
+    syncTrigger,
+  );
 
   const summary = summarizeOdooSyncResults(run);
+  const incomplete =
+    summary.status === "FAILED" ||
+    summary.status === "ABANDONED" ||
+    summary.failureCount > 0 ||
+    collected.rejected.length > 0;
+
+  if (!incomplete && (summary.status === "SUCCEEDED" || summary.status === "PARTIAL")) {
+    // Only advance the watermark after a complete successful import cycle.
+    // Absence from an incremental page is never treated as cancellation.
+    await prisma.organizationSettings.upsert({
+      where: { organizationId: ctx.organizationId },
+      update: { odooInboundWatermark: syncStartedAt },
+      create: {
+        organizationId: ctx.organizationId,
+        odooInboundWatermark: syncStartedAt,
+      },
+    });
+  }
+
   try {
     const projection = await backfillRackCentreVisits(ctx.organizationId);
     if (projection.blocked > 0) {
@@ -232,11 +293,12 @@ function rejectedImport(
 async function withManualSyncRun(
   ctx: TenantContext,
   loadResults: (syncRunId: string) => Promise<OdooImportResult[]>,
+  trigger: "MANUAL" | "POLL" = "MANUAL",
 ): Promise<OdooImportRunResult> {
   const run = await prisma.odooSyncRun.create({
     data: {
       organizationId: ctx.organizationId,
-      trigger: "MANUAL",
+      trigger,
       status: "RUNNING",
       lastProgressAt: new Date(),
     },

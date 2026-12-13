@@ -2,6 +2,8 @@
 
 Source of truth: Rack Centre Odoo Access Request API Guide, `rc_access_request` 0.1.22, version 1.0, 2 December 2026. This document records that contract and the way Entriss fetches, validates, transforms, and stores it.
 
+> **API v2.0 (13 December 2026)** adds write operations and `updated_since`. See [`Odoo-API-v2.md`](./Odoo-API-v2.md). This v1 document is retained for historical reference.
+
 The API is read-only. It returns approved, active access requests with their visitors and the card issued to each visitor. It cannot create, change, approve, or reject a request.
 
 ## Endpoint

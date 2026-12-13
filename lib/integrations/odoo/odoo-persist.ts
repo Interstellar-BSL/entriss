@@ -1,7 +1,7 @@
 import type { AccessCardStatus } from "@prisma/client";
 
 import type { OdooImportIssue } from "./odoo-dto";
-import { hashOdooImport } from "./odoo-identity";
+import { hashOdooImport, visitorPartnerKey } from "./odoo-identity";
 import type {
   MappedAccessCard,
   MappedOdooRequestVisitor,
@@ -62,10 +62,13 @@ export type OdooStoredLink = {
   accessRequestId: string;
   visitorId: string;
   odooPartnerId: string;
+  odooVisitorId: string | null;
+  externalRef: string | null;
   contentHash: string | null;
   sourceUpdatedAt: Date | null;
   windowStart: Date | null;
   windowEnd: Date | null;
+  addedLocally?: boolean;
 };
 
 export type OdooStoredCard = {
@@ -122,13 +125,29 @@ export interface OdooImportRepository {
   ): Promise<OdooStoredVisitor>;
   updateVisitor(id: string, data: OdooVisitorWrite): Promise<OdooStoredVisitor>;
   listLinks(organizationId: string, accessRequestId: string): Promise<OdooStoredLink[]>;
-  createLink(data: Omit<OdooStoredLink, "id">): Promise<OdooStoredLink>;
+  findLinkByOdooVisitorId(
+    organizationId: string,
+    odooVisitorId: string,
+  ): Promise<OdooStoredLink | null>;
+  findLinkByExternalRef(
+    organizationId: string,
+    accessRequestId: string,
+    externalRef: string,
+  ): Promise<OdooStoredLink | null>;
+  createLink(data: Omit<OdooStoredLink, "id" | "addedLocally"> & { addedLocally?: boolean }): Promise<OdooStoredLink>;
   updateLink(
     id: string,
     data: Partial<
       Pick<
         OdooStoredLink,
-        "visitorId" | "contentHash" | "sourceUpdatedAt" | "windowStart" | "windowEnd"
+        | "visitorId"
+        | "odooPartnerId"
+        | "odooVisitorId"
+        | "externalRef"
+        | "contentHash"
+        | "sourceUpdatedAt"
+        | "windowStart"
+        | "windowEnd"
       >
     >,
   ): Promise<OdooStoredLink>;
@@ -170,6 +189,17 @@ function toDate(value: string | null): Date | null {
   }
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** True when the stored snapshot is newer than the inbound Odoo timestamp. */
+export function isStaleOdooSnapshot(
+  stored: Date | null | undefined,
+  incoming: Date | null | undefined,
+): boolean {
+  if (!stored || !incoming) {
+    return false;
+  }
+  return stored.getTime() > incoming.getTime();
 }
 
 function visitorChanged(existing: OdooStoredVisitor, next: OdooVisitorWrite): boolean {
@@ -238,9 +268,33 @@ async function saveVisitor(
     if (!visitorChanged(byKey, { ...write, odooPartnerId: byKey.odooPartnerId ?? write.odooPartnerId })) {
       return { visitor: byKey, created: false, updated: false };
     }
-    const nextKey = byKey.odooPartnerId ?? write.odooPartnerId;
+    const nextKey = write.odooPartnerId;
     const updated = await repo.updateVisitor(byKey.id, { ...write, odooPartnerId: nextKey });
     return { visitor: updated, created: false, updated: true };
+  }
+
+  // Reconcile pre-v2 hash partner keys when Odoo now supplies visitors[].id.
+  if (visitor.odooVisitorId) {
+    const legacyKey = visitorPartnerKey({
+      email: visitor.email,
+      phone: visitor.phone,
+      firstName: visitor.firstName,
+      lastName: visitor.lastName,
+      company: visitor.company,
+    });
+    const byLegacy = await repo.findVisitorByPartnerKey(organizationId, legacyKey);
+    if (byLegacy) {
+      const next: OdooVisitorWrite = {
+        ...write,
+        odooPartnerId: write.odooPartnerId,
+      };
+      if (!visitorChanged(byLegacy, next)) {
+        const updated = await repo.updateVisitor(byLegacy.id, next);
+        return { visitor: updated, created: false, updated: true };
+      }
+      const updated = await repo.updateVisitor(byLegacy.id, next);
+      return { visitor: updated, created: false, updated: true };
+    }
   }
 
   if (visitor.email) {
@@ -308,6 +362,35 @@ export async function applyOdooImport(
     existing = byReference;
   }
 
+  const incomingRequestUpdatedAt = toDate(draft.request.sourceUpdatedAt);
+  if (existing && isStaleOdooSnapshot(existing.sourceUpdatedAt, incomingRequestUpdatedAt)) {
+    if (syncRunId && existing.lastSyncRunId !== syncRunId) {
+      await repo.updateRequest(existing.id, {
+        ...requestWrite(
+          organizationId,
+          draft,
+          existing.contentHash ?? hashOdooImport(draft),
+          syncRunId,
+          existing.reference ?? reference,
+        ),
+        sourceUpdatedAt: existing.sourceUpdatedAt,
+        contentHash: existing.contentHash ?? hashOdooImport(draft),
+        rawSnapshot: existing.rawSnapshot,
+      });
+    }
+    const result = emptyResult(draft, "unchanged", [
+      ...issues,
+      {
+        severity: "warning",
+        code: "unexpected",
+        path: "updated_at",
+        message: "Inbound Odoo snapshot was older than the stored request and was kept",
+      },
+    ]);
+    result.accessRequestId = existing.id;
+    return result;
+  }
+
   const unchangedHash = hashOdooImport(draft);
   if (existing?.contentHash === unchangedHash) {
     if (syncRunId && existing.lastSyncRunId !== syncRunId) {
@@ -354,6 +437,16 @@ export async function applyOdooImport(
   );
   const links = existing ? await repo.listLinks(organizationId, request.id) : [];
   const linksByKey = new Map(links.map((link) => [link.odooPartnerId, link]));
+  const linksByExternal = new Map(
+    links
+      .filter((link) => link.externalRef)
+      .map((link) => [link.externalRef as string, link]),
+  );
+  const linksByOdooVisitorId = new Map(
+    links
+      .filter((link) => link.odooVisitorId)
+      .map((link) => [link.odooVisitorId as string, link]),
+  );
 
   for (const entry of savedVisitors) {
     const linkHash = hashOdooImport({
@@ -361,16 +454,45 @@ export async function applyOdooImport(
       visitors: [entry.mapped],
       cards: [],
     });
-    const current = linksByKey.get(entry.mapped.partnerKey);
     const sourceUpdatedAt = toDate(entry.mapped.sourceUpdatedAt);
     const windowStart = write.windowStart;
     const windowEnd = write.windowEnd;
+
+    let current =
+      (entry.mapped.odooVisitorId
+        ? linksByOdooVisitorId.get(entry.mapped.odooVisitorId)
+        : undefined) ??
+      (entry.mapped.externalRef
+        ? linksByExternal.get(entry.mapped.externalRef)
+        : undefined) ??
+      linksByKey.get(entry.mapped.partnerKey) ??
+      null;
+
+    if (
+      !current &&
+      entry.mapped.externalRef
+    ) {
+      current = await repo.findLinkByExternalRef(
+        organizationId,
+        request.id,
+        entry.mapped.externalRef,
+      );
+    }
+    if (!current && entry.mapped.odooVisitorId) {
+      current = await repo.findLinkByOdooVisitorId(
+        organizationId,
+        entry.mapped.odooVisitorId,
+      );
+    }
+
     if (!current) {
       await repo.createLink({
         organizationId,
         accessRequestId: request.id,
         visitorId: entry.stored.id,
         odooPartnerId: entry.mapped.partnerKey,
+        odooVisitorId: entry.mapped.odooVisitorId,
+        externalRef: entry.mapped.externalRef,
         contentHash: linkHash,
         sourceUpdatedAt,
         windowStart,
@@ -378,8 +500,31 @@ export async function applyOdooImport(
       });
       continue;
     }
+
+    if (isStaleOdooSnapshot(current.sourceUpdatedAt, sourceUpdatedAt)) {
+      issues.push({
+        severity: "warning",
+        code: "unexpected",
+        path: "visitors",
+        message: `Visitor ${entry.mapped.partnerKey} inbound snapshot was older than local state and was kept`,
+      });
+      if (
+        entry.mapped.odooVisitorId &&
+        current.odooVisitorId !== entry.mapped.odooVisitorId
+      ) {
+        await repo.updateLink(current.id, {
+          odooVisitorId: entry.mapped.odooVisitorId,
+          externalRef: entry.mapped.externalRef ?? current.externalRef,
+        });
+      }
+      continue;
+    }
+
     if (
       current.visitorId !== entry.stored.id ||
+      current.odooPartnerId !== entry.mapped.partnerKey ||
+      current.odooVisitorId !== entry.mapped.odooVisitorId ||
+      current.externalRef !== entry.mapped.externalRef ||
       current.contentHash !== linkHash ||
       current.sourceUpdatedAt?.getTime() !== sourceUpdatedAt?.getTime() ||
       current.windowStart?.getTime() !== windowStart?.getTime() ||
@@ -387,6 +532,9 @@ export async function applyOdooImport(
     ) {
       await repo.updateLink(current.id, {
         visitorId: entry.stored.id,
+        odooPartnerId: entry.mapped.partnerKey,
+        odooVisitorId: entry.mapped.odooVisitorId,
+        externalRef: entry.mapped.externalRef,
         contentHash: linkHash,
         sourceUpdatedAt,
         windowStart,

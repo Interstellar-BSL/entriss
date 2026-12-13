@@ -10,15 +10,35 @@ import type { OutboundSyncSummary } from "@/lib/rack-centre/odoo-outbound.servic
 export function OdooSyncPanel({
   outbound,
   note,
+  canChangeMode = false,
+  canRetry = false,
 }: {
   outbound: OutboundSyncSummary;
   note: string | null;
+  canChangeMode?: boolean;
+  canRetry?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"mode" | "retry" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   async function setMode(mode: "SIMULATED" | "LIVE") {
+    if (!canChangeMode) {
+      return;
+    }
+    const confirmed =
+      mode === "SIMULATED"
+        ? window.confirm(
+            "Switch outbound mode to Simulated? New events stay local and are not sent to Odoo. Historical simulated successes are not replayed.",
+          )
+        : window.confirm(
+            outbound.writeConfigured
+              ? "Switch outbound mode to Live? New events will be delivered to Odoo with the write token. Historical simulated successes are not replayed."
+              : "Switch outbound mode to Live? ODOO_WRITE_TOKEN is not configured, so live writes will fail clearly instead of simulating. Historical simulated successes are not replayed.",
+          );
+    if (!confirmed) {
+      return;
+    }
     setBusy("mode");
     setMessage(null);
     try {
@@ -26,6 +46,7 @@ export function OdooSyncPanel({
         method: "PATCH",
         body: JSON.stringify({ mode }),
       });
+      setMessage(mode === "SIMULATED" ? "Outbound mode is now Simulated." : "Outbound mode is now Live.");
       router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The mode could not be changed.");
@@ -35,6 +56,9 @@ export function OdooSyncPanel({
   }
 
   async function retry() {
+    if (!canRetry) {
+      return;
+    }
     setBusy("retry");
     setMessage(null);
     try {
@@ -55,66 +79,89 @@ export function OdooSyncPanel({
     }
   }
 
-  const modeCopy =
-    outbound.mode === "LIVE"
-      ? "Live mode does not send updates. Odoo only accepts approved-request reads, so each outbound event is recorded as failed."
-      : "Outbound updates are recorded here. Odoo has no write API, so this workspace accepts them through the simulated endpoint.";
-
   const currentMode = outbound.mode === "LIVE" ? "Live" : "Simulated";
+  const liveWithoutToken = outbound.mode === "LIVE" && !outbound.writeConfigured;
 
   return (
-    <section className="panel">
-      <div className="panel-header">
+    <section className="panel odoo-outbound-panel">
+      <div className="panel-header odoo-panel-header">
         <div>
           <h2>Outbound</h2>
-          <p>{note ?? modeCopy}</p>
+          <p>{note}</p>
         </div>
         <div className="sync-actions" role="group" aria-label="Outbound mode">
           <PrototypeBadge>{currentMode}</PrototypeBadge>
-          <button
-            type="button"
-            className={outbound.mode === "SIMULATED" ? "primary-btn is-current" : "outline-btn"}
-            aria-pressed={outbound.mode === "SIMULATED"}
-            disabled={busy !== null}
-            onClick={() => setMode("SIMULATED")}
-          >
-            Simulated
-          </button>
-          <button
-            type="button"
-            className={outbound.mode === "LIVE" ? "primary-btn is-current" : "outline-btn"}
-            aria-pressed={outbound.mode === "LIVE"}
-            disabled={busy !== null}
-            onClick={() => setMode("LIVE")}
-          >
-            Live
-          </button>
-          <button type="button" className="outline-btn" disabled={busy !== null} onClick={retry}>
-            {busy === "retry" ? "Retrying" : "Retry pending"}
-          </button>
+          {canChangeMode ? (
+            <>
+              <button
+                type="button"
+                className={outbound.mode === "SIMULATED" ? "primary-btn is-current" : "outline-btn"}
+                aria-pressed={outbound.mode === "SIMULATED"}
+                disabled={busy !== null}
+                onClick={() => setMode("SIMULATED")}
+              >
+                Simulated
+              </button>
+              <button
+                type="button"
+                className={outbound.mode === "LIVE" ? "primary-btn is-current" : "outline-btn"}
+                aria-pressed={outbound.mode === "LIVE"}
+                disabled={busy !== null}
+                onClick={() => setMode("LIVE")}
+              >
+                Live
+              </button>
+            </>
+          ) : (
+            <span className="muted-copy">Mode can be changed by Owner or Admin.</span>
+          )}
+          {canRetry ? (
+            <button type="button" className="outline-btn" disabled={busy !== null} onClick={retry}>
+              {busy === "retry" ? "Retrying" : "Retry pending"}
+            </button>
+          ) : null}
         </div>
       </div>
 
+      {liveWithoutToken ? (
+        <p className="notice alert" role="status">
+          Database mode is Live, but a write token is not configured. Live writes will not be sent
+          to Odoo. Authorized users can switch to Simulated.
+        </p>
+      ) : null}
+
       <div className="sync-counts">
         <div>
-          <small>Last outbound</small>
-          <strong>{outbound.lastOutboundAt ?? "None yet"}</strong>
+          <small>Outbound mode</small>
+          <strong>{currentMode}</strong>
         </div>
         <div>
-          <small>Outbound events</small>
-          <strong>{outbound.total}</strong>
+          <small>Write token</small>
+          <strong>{outbound.writeConfigured ? "Configured" : "Not configured"}</strong>
         </div>
         <div>
-          <small>Success</small>
-          <strong>{outbound.succeeded}</strong>
+          <small>Pending outbound</small>
+          <strong>{outbound.pending}</strong>
+        </div>
+        <div>
+          <small>Live successful</small>
+          <strong>{outbound.liveSucceeded}</strong>
+        </div>
+        <div>
+          <small>Simulated successful</small>
+          <strong>{outbound.simulatedSucceeded}</strong>
         </div>
         <div>
           <small>Failed</small>
           <strong>{outbound.failed}</strong>
         </div>
         <div>
-          <small>Pending</small>
-          <strong>{outbound.pending}</strong>
+          <small>Retrying</small>
+          <strong>{outbound.retrying}</strong>
+        </div>
+        <div>
+          <small>Last outbound</small>
+          <strong>{outbound.lastOutboundAt ?? "None yet"}</strong>
         </div>
       </div>
 
@@ -132,9 +179,14 @@ export function OdooSyncPanel({
               <tr>
                 <th>Event</th>
                 <th>Reference</th>
+                <th>Visitor</th>
                 <th>Status</th>
                 <th>Mode</th>
+                <th>Attempts</th>
                 <th>Attempted</th>
+                <th>HTTP</th>
+                <th>Ack</th>
+                <th>Correlation</th>
                 <th>Detail</th>
               </tr>
             </thead>
@@ -143,11 +195,16 @@ export function OdooSyncPanel({
                 <tr key={row.id}>
                   <td>{row.eventType}</td>
                   <td>{row.reference ?? ""}</td>
+                  <td>{row.visitorReference ?? ""}</td>
                   <td>
                     <PrototypeBadge>{row.status}</PrototypeBadge>
                   </td>
                   <td>{row.mode}</td>
+                  <td>{row.attemptCount}</td>
                   <td>{row.attemptedAt ?? ""}</td>
+                  <td>{row.responseStatus ?? ""}</td>
+                  <td>{row.odooAcknowledgment ?? ""}</td>
+                  <td>{row.correlationId ?? ""}</td>
                   <td>{row.detail ?? ""}</td>
                 </tr>
               ))}

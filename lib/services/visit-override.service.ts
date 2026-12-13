@@ -5,7 +5,10 @@ import { triggerSnapshotRebuild } from "@/lib/analytics/snapshots/snapshot-rebui
 import { writeAuditLog } from "@/lib/audit/logger";
 import { assertVisitArrivalAllowed } from "@/lib/rack-centre/access-window.service";
 import { noteHseOverride } from "@/lib/rack-centre/hse.service";
-import { publishVisitMovement } from "@/lib/rack-centre/odoo-outbound.service";
+import {
+  assertOdooVisitorReadyForOperationalSync,
+  publishVisitMovement,
+} from "@/lib/rack-centre/odoo-outbound.service";
 import { prisma } from "@/lib/db/client";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { requirePermission } from "@/lib/tenant/tenant-context";
@@ -82,6 +85,7 @@ export async function forceVisitCheckIn(
     windowEnd: existing.windowEnd,
     timeZone: existing.branch.timezone,
   });
+  await assertOdooVisitorReadyForOperationalSync(ctx.organizationId, existing.id);
   await noteHseOverride(ctx, {
     visitId: existing.id,
     visitorId: existing.visitorId,
@@ -185,6 +189,8 @@ export async function forceVisitCheckOut(
       "Force check-out is only allowed for checked-in visits",
     );
   }
+
+  await assertOdooVisitorReadyForOperationalSync(ctx.organizationId, existing.id);
 
   const now = new Date();
 

@@ -180,25 +180,29 @@ export type KioskJourneyPhase =
 
 export type KioskStepState = "completed" | "current" | "pending" | "blocked";
 
-const JOURNEY_ORDER = ["identify", "confirm", "validate", "compliance", "fingerprint", "checkin"] as const;
+/** Fast check-in progress: Scan/Find → Confirm → Fingerprint → Check-In. */
+const JOURNEY_ORDER = ["identify", "confirm", "fingerprint", "checkin"] as const;
 
-/** Fingerprint stays pending. Later steps stay pending until the visitor reaches them. */
+/**
+ * Map legacy validate/compliance blockers onto the Confirm step so outstanding
+ * requirements stay visible without separate screens.
+ */
 export function kioskJourneyStates(
   phase: KioskJourneyPhase,
   blocked: "validate" | "compliance" | null = null,
 ): KioskStepState[] {
+  const normalizedPhase: (typeof JOURNEY_ORDER)[number] =
+    phase === "validate" || phase === "compliance" ? "confirm" : phase === "success" ? "checkin" : phase === "identify" || phase === "confirm" || phase === "fingerprint" || phase === "checkin" ? phase : "confirm";
+
   if (phase === "identify") {
-    return ["current", "pending", "pending", "pending", "pending", "pending"];
+    return ["current", "pending", "pending", "pending"];
   }
   if (phase === "success") {
-    return ["completed", "completed", "completed", "completed", "pending", "completed"];
+    return ["completed", "completed", "completed", "completed"];
   }
-  const index = JOURNEY_ORDER.indexOf(phase);
-  return JOURNEY_ORDER.map((name, position) => {
-    if (name === "fingerprint") {
-      return phase === "fingerprint" ? "current" : "pending";
-    }
-    if (blocked === name && position === index) {
+  const index = JOURNEY_ORDER.indexOf(normalizedPhase);
+  return JOURNEY_ORDER.map((_name, position) => {
+    if (blocked && position === 1) {
       return "blocked";
     }
     if (position < index) {

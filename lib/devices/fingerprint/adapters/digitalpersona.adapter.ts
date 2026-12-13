@@ -233,7 +233,7 @@ export class DigitalPersonaFingerprintAdapter implements FingerprintAdapter {
       };
     }
     this.lastError =
-      "Enrollment failed: DigitalPersona enrollment requires a live WebSDK/agent session and matching engine. Success was not confirmed.";
+      "Enrollment failed: HID Intermediate capture is not a BioStar template. This workstation has no licensed FingerJet/U.are.U enrollment SDK export for BioStar’s 384-byte format, and templatesPortable=false. Enrollment stays Not enrolled until a Suprema BioStar-managed scanner enrolls the visitor (or HID Auth Server matching is licensed separately).";
     return {
       ok: false,
       code: "sdk_unavailable",

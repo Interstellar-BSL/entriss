@@ -1,81 +1,51 @@
-# Odoo two-way synchronisation
+# Odoo two-way synchronisation (API v2.0)
 
-Rack Centre approved requests continue to arrive through the live read API. Changes made in Entriss are queued as outbound events. The published Odoo contract cannot accept those changes, so delivery is simulated unless the workspace is switched to live mode. Live mode records the rejection. It does not call a write URL.
+Rack Centre approved requests arrive through the live read API. Changes made in Entriss are queued as outbound events and delivered with the write token when the workspace is in LIVE mode.
 
-## Contract
-
-`rackcentre/docs/Odoo-API.md` is the contract (rc_access_request 0.1.22). The only operation is:
-
-`GET /api/access_request/approved`
-
-Any other method returns HTTP 405. A wrong path returns HTTP 404. The API cannot create a visitor, amend a request, or update check-in or check-out. `check_in_status`, `checked_in`, and `checked_out` are snapshot fields seen on the next read. Visitors have no Odoo id. After approval, the desk updates the access card inside Odoo, and Entriss sees that only on the next GET.
-
-| Outbound need | Supported by the published API |
-| --- | --- |
-| Approved requests into Entriss | Yes. Existing import. |
-| Visitor additions | No |
-| Request amendments | No |
-| Check-in updates | No |
-| Check-out updates | No |
-
-No live POST path is invented.
+Contract: [`rackcentre/docs/Odoo-API-v2.md`](../docs/Odoo-API-v2.md). Historical v1 read-only notes remain in [`Odoo-API.md`](../docs/Odoo-API.md).
 
 ## Modes
 
-The workspace setting is `organization_settings.odooOutboundMode`.
-
-| Mode | What happens |
+| Mode | Behaviour |
 | --- | --- |
-| SIMULATED | Default. The local adapter accepts the payload and stores a 200 response. `sent` is false. The Odoo record is not changed. |
-| LIVE | The adapter returns 405 with the message that only `GET /api/access_request/approved` is accepted. The event is failed and is not retried. Nothing is sent to Odoo. |
+| SIMULATED | Default. Local adapter accepts the payload. `sent` is false. UI labels **Simulated success**. Odoo is not changed. |
+| LIVE | Real HTTP writes to documented v2.0 endpoints using `ODOO_WRITE_TOKEN`. Missing write token fails clearly (no silent simulated success). |
 
-The Command Centre panel switches the mode. The switch requires `integration:sync`. Reading the log requires `integration:read`. `RACK_CENTRE_POC` still gates the module. When the flag is off, check-in and check-out do not enqueue an event.
+## Authentication
 
-## Events
+| Env | Use |
+| --- | --- |
+| `ODOO_READ_TOKEN` (fallback `ODOO_API_TOKEN`) | Inbound GET |
+| `ODOO_WRITE_TOKEN` | Outbound writes (required in LIVE) |
 
-| Event | When it is queued | Idempotency key |
+Tokens stay server-side. Never logged in Authorization headers. Never returned to the browser.
+
+## Inbound
+
+`GET /api/access_request/approved` with optional `updated_since`, watermark overlap (5 minutes), pagination, and a one-per-minute poll ceiling. Visitor `id`, `external_ref`, and `updated_at` are persisted. Stale Odoo snapshots do not overwrite newer local source timestamps. Locally added visitors are kept.
+
+## Outbound events
+
+| Event | Endpoint | Notes |
 | --- | --- | --- |
-| Visitor added | A visitor is added to an approved request in Batch Registration | `visitor-added:{requestVisitorId}` |
-| Check-in | Check-in, QR check-in, or force check-in succeeds for a visit linked to an access request | `check-in:{visitId}` |
-| Check-out | Check-out, QR check-out, or force check-out succeeds for a visit linked to an access request | `check-out:{visitId}` |
+| Visitor added | `POST /{reference}/visitors` | Stable `external_ref` = request-visitor id |
+| Visitor updated | `PATCH /visitors/{id}` | Supported fields only |
+| Check-in | `POST /visitors/{id}/check_in` | After Entriss check-in; waits for Odoo visitor id |
+| Check-out | `POST /visitors/{id}/check_out` | Does not return a card |
+| Card issued | `POST /visitors/{id}/card` | Auto check-in in Odoo — skip redundant check-in |
+| Card returned | `POST /visitors/{id}/card/return` | Auto check-out in Odoo — skip redundant check-out |
 
-Ordinary Entriss visits, which have no access-request link, are not queued. A failure to record the outbound event does not roll back the visitor, the check-in, or the check-out.
+Dependency order for locally added visitors: Visitor Added → Odoo visitor id confirmed → Check-In / Card / Check-Out.
 
-The payload stores the event name, time, request reference, Odoo request id, visitor name, email, company, and, for an addition, the reason and designation. It does not store the Odoo token or an invitation token.
+## Offline resilience (P10)
 
-## Event log
+When Odoo is unreachable, Entriss continues with the last synchronized projections. Check-in, checkout, QR validation, access windows, identity, and HSE stay enforced on Entriss records. LIVE outbound events are deferred (attempts not burned) and drained by `POST /api/v1/internal/odoo/resilience` when connectivity returns. Inbound recovery resumes with `updated_since` + overlap and the one-minute poll ceiling. On Vercel Hobby, invoke that route from an external HTTP scheduler with `Authorization: Bearer ${ODOO_SYNC_CRON_SECRET}` — native minute cron is not available.
 
-Each business event is one row in `odoo_outbound_events`.
-
-- Status is Pending, Success, or Failed.
-- `payload` is the outbound body. `response` is the adapter status and body.
-- `attemptCount`, `lastAttemptAt`, `nextAttemptAt`, and `errorSummary` are the history of that event.
-- A succeeded event is not delivered again.
-- A live contract rejection is permanent (`retryable` false).
-- A thrown delivery is retryable. The next attempt waits 30 seconds, then 120 seconds. The third failure is final.
-- Retry pending on the Command Centre panel delivers due pending rows and retryable failures, up to 20 at a time. There is no timer and no poll.
-
-Audit actions on `odoo_outbound_event` are `ODOO_OUTBOUND_QUEUED`, `ODOO_OUTBOUND_SUCCEEDED`, and `ODOO_OUTBOUND_FAILED`. A linked visit also gets an `odoo.outbound` timeline entry.
-
-## Command Centre
-
-The Odoo synchronisation panel shows:
-
-- Last sync, with the latest outbound attempt and the latest inbound import
-- Outbound events, success, failed, and pending
-- The current mode
-- The latest events, including reference, status, mode, and the recorded detail
-
-Success in simulated mode means the local adapter accepted the payload. It does not mean Odoo was updated.
-
-## What stays live
-
-The existing approved-request import is unchanged. It still reads `GET /api/access_request/approved` and does not write the local visitor, check-in, or check-out back onto the Odoo snapshot. `rawSnapshot` and `contentHash` are not rewritten by an outbound event. A locally added visitor still uses a `local:` partner key and `addedLocally`.
+Connectivity states: `ONLINE` | `UNAVAILABLE` | `UNKNOWN`. Command Centre shows a compact strip; Integrations holds probe diagnostics. Kiosk offline / Entriss unreachable is distinct from an Odoo outage and does **not** enable unsafe offline check-in.
 
 ## Remaining limits
 
-- Odoo cannot be updated until it publishes a write API. Switching to live demonstrates that gap. It does not create one.
-- Desk check-in and check-out inside Odoo are still visible only on the next approved-request read.
-- A locally added visitor has no Odoo partner id.
-- Request amendments other than a visitor addition are not queued.
-- Outbound delivery runs when the business action succeeds, and again when someone retries. It does not run on a schedule.
+- Live mutations require a configured write token and an explicitly confirmed staging environment.
+- Historical simulated events are never bulk-replayed to Odoo.
+- Absence from an incremental approved feed is not treated as cancellation.
+- Full kiosk offline check-in is not supported on the current hosted deployment.

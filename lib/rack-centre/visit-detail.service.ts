@@ -21,9 +21,11 @@ import { formatApprovedWindow } from "@/lib/rack-centre/request-window-status";
 import { visitStatusLabel } from "@/lib/rack-centre/visit-register";
 import { hseCompliance } from "@/lib/rack-centre/visitor-compliance";
 import { formatProfileDate, formatProfileStamp } from "@/lib/rack-centre/visitor-profile";
+import { getBioStarLink } from "@/lib/integrations/biostar/biostar-store";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { requirePermission, type TenantContext } from "@/lib/tenant/tenant-context";
 import { assertRackCentreEnabled } from "@/lib/services/access-request.service";
+import { presentBioStarAccessStatus } from "@/lib/services/biostar-sync.service";
 import { ServiceError } from "@/lib/services/errors";
 
 type StepState = "complete" | "pending" | "warning" | "danger" | "current";
@@ -155,6 +157,8 @@ export async function getRackCentreVisitDetail(ctx: TenantContext, visitId: stri
       select: { payload: true },
     }),
   ]);
+  const biostarLink = await getBioStarLink(ctx.organizationId, visit.visitor.id);
+  const biostarAccess = presentBioStarAccessStatus(biostarLink?.accessStatus);
   const preCheck = link?.preCheckIns[0] ?? null;
   const emailLogs = preCheck
     ? await prisma.emailDeliveryLog.findMany({
@@ -391,6 +395,14 @@ export async function getRackCentreVisitDetail(ctx: TenantContext, visitId: stri
         }
       : null,
     fingerprint,
+    biostarAccess: biostarAccess
+      ? {
+          label: biostarAccess.label,
+          tone: biostarAccess.tone,
+          biostarUserId: biostarLink?.biostarUserId ?? null,
+          cardNumber: biostarLink?.cardNumber ?? null,
+        }
+      : null,
     document: identificationDocumentStatus(captureEvents),
     qr: {
       status: qrStatus,

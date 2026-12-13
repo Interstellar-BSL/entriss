@@ -45,11 +45,71 @@ import {
 } from "@/lib/rack-centre/reception-queue";
 import { storedImageUrl } from "@/lib/rack-centre/visit-detail-presentation";
 import { hseBadge, hseCompliance, identityCompliance } from "@/lib/rack-centre/visitor-compliance";
+import type { FingerprintCaptureEventRecord } from "@/lib/devices/fingerprint-capture-store";
+import type { BioStarAccessStatus, BioStarLinkRecord } from "@/lib/integrations/biostar/biostar-dto";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { assertRackCentreEnabled } from "@/lib/services/access-request.service";
+import { presentBioStarAccessStatus } from "@/lib/services/biostar-sync.service";
 import { ServiceError } from "@/lib/services/errors";
 import { requirePermission, type TenantContext } from "@/lib/tenant/tenant-context";
 import type { receptionQueueQuerySchema } from "@/lib/validations/api";
+
+function readBioStarLinks(settings: unknown): Record<string, BioStarLinkRecord> {
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+    return {};
+  }
+  const links = (settings as { biostarLinks?: unknown }).biostarLinks;
+  if (!links || typeof links !== "object" || Array.isArray(links)) {
+    return {};
+  }
+  return links as Record<string, BioStarLinkRecord>;
+}
+
+function readCaptureEvents(
+  settings: unknown,
+): Record<string, FingerprintCaptureEventRecord> {
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+    return {};
+  }
+  const rows = (settings as { fingerprintCaptureEvents?: unknown }).fingerprintCaptureEvents;
+  if (!rows || typeof rows !== "object" || Array.isArray(rows)) {
+    return {};
+  }
+  return rows as Record<string, FingerprintCaptureEventRecord>;
+}
+
+function presentCaptureLabel(event: FingerprintCaptureEventRecord | undefined): {
+  label: string | null;
+  tone: string;
+} {
+  if (!event) {
+    return { label: null, tone: "" };
+  }
+  if (event.outcome === "captured") {
+    return { label: "Captured", tone: "success" };
+  }
+  return { label: "Capture failed", tone: "danger" };
+}
+
+function presentSyncLabel(input: {
+  event?: FingerprintCaptureEventRecord;
+  link?: BioStarLinkRecord | null;
+}): { label: string | null; tone: string; biostarUserId: string | null } {
+  const biostarUserId = input.link?.biostarUserId ?? input.event?.biostarUserId ?? null;
+  if (input.event?.biostarSyncStatus === "synchronized" || biostarUserId) {
+    return { label: "Synchronized", tone: "success", biostarUserId };
+  }
+  if (input.event?.biostarSyncStatus === "failed") {
+    return { label: "Sync failed", tone: "danger", biostarUserId };
+  }
+  if (input.event?.biostarSyncStatus === "not_connected") {
+    return { label: "Not connected", tone: "warning", biostarUserId };
+  }
+  if (input.event) {
+    return { label: "Pending", tone: "warning", biostarUserId };
+  }
+  return { label: null, tone: "", biostarUserId: null };
+}
 
 export type ReceptionQueueQuery = z.infer<typeof receptionQueueQuerySchema>;
 
@@ -171,8 +231,18 @@ function presentVisit(
     identity: ReceptionIdentity;
     hse: { status: HseStoredStatus; validUntil: Date | null } | null;
     fingerprint: ReceptionFingerprint;
+    biostarAccessStatus?: BioStarAccessStatus | null;
+    captureEvent?: FingerprintCaptureEventRecord;
+    biostarLink?: BioStarLinkRecord | null;
+    enrollmentLabel: string;
   },
 ): QueueCard {
+  const biostar = presentBioStarAccessStatus(input.biostarAccessStatus);
+  const capture = presentCaptureLabel(input.captureEvent);
+  const sync = presentSyncLabel({
+    event: input.captureEvent,
+    link: input.biostarLink,
+  });
   const compliance = hseLabel(input.hse, input.now);
   const windowDecision = visit.windowStart && visit.windowEnd
     ? evaluateAccessWindow({
@@ -230,6 +300,15 @@ function presentVisit(
     hseTone: hseBadge(compliance).tone,
     fingerprintLabel: input.fingerprint,
     fingerprintTone: input.fingerprint === "Enrolled" ? "success" : "",
+    fingerprintCaptureLabel: capture.label,
+    fingerprintCaptureTone: capture.tone,
+    biostarSyncLabel: sync.label,
+    biostarSyncTone: sync.tone,
+    biostarUserId: sync.biostarUserId,
+    fingerprintEnrollmentLabel: input.enrollmentLabel,
+    fingerprintEnrollmentTone: input.enrollmentLabel === "Enrolled" ? "success" : "",
+    biostarAccessLabel: biostar?.label ?? null,
+    biostarAccessTone: biostar?.tone ?? "",
     confirmAllowed: decision.allowed,
     confirmReason: confirmProcessingNotice(record),
     canCheckOut: isOnsite(record),
@@ -331,8 +410,12 @@ export async function listReceptionQueue(ctx: TenantContext, query: ReceptionQue
     readerReady = status.availability === "available";
   }
 
-  const cards = visits.map((visit) =>
-    presentVisit(visit, {
+  const biostarLinks = readBioStarLinks(organization?.settings);
+  const captureEvents = readCaptureEvents(organization?.settings);
+  const cards = visits.map((visit) => {
+    const enrollment = enrollments.get(visit.visitor.id) ?? null;
+    const enrollmentValue = enrollmentLabel(enrollment, readerReady);
+    return presentVisit(visit, {
       now,
       today,
       selected,
@@ -343,12 +426,14 @@ export async function listReceptionQueue(ctx: TenantContext, query: ReceptionQue
       lateGraceMinutes: settings?.lateArrivalGraceMinutes ?? 0,
       identity: identityByVisitor.get(visit.visitor.id) ?? "Not started",
       hse: hseByVisitor.get(visit.visitor.id) ?? null,
-      fingerprint: enrollmentLabel(
-        enrollments.get(visit.visitor.id) ?? null,
-        readerReady,
-      ),
-    }),
-  );
+      fingerprint: enrollmentValue,
+      biostarAccessStatus: biostarLinks[visit.visitor.id]?.accessStatus ?? null,
+      captureEvent: captureEvents[visit.visitor.id],
+      biostarLink: biostarLinks[visit.visitor.id] ?? null,
+      enrollmentLabel:
+        enrollmentValue === "Enrolled" ? "Enrolled" : "Enrollment unavailable",
+    });
+  });
 
   const filters: ReceptionQueueFilters = {
     view: query.view,

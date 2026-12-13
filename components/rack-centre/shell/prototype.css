@@ -1419,6 +1419,89 @@
   color: #8a3b3b;
 }
 
+[data-product="rack-centre"] .connectivity-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid #d6eafb;
+  background: #eef6fd;
+  color: #3d719a;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+[data-product="rack-centre"] .connectivity-strip.is-warning {
+  background: #fff7e8;
+  border-color: #f0d9a8;
+  color: #8a5a12;
+}
+
+[data-product="rack-centre"] .connectivity-strip.is-pending {
+  background: #eef6fd;
+  border-color: #c9dff4;
+  color: #286b9f;
+}
+
+[data-product="rack-centre"] .connectivity-strip.is-danger {
+  background: #fdf2f2;
+  border-color: #f3d0d0;
+  color: #8a3b3b;
+}
+
+[data-product="rack-centre"] .connectivity-strip.is-online {
+  background: #eef8f1;
+  border-color: #cfe8d7;
+  color: #2f6b45;
+}
+
+[data-product="rack-centre"] .connectivity-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+
+[data-product="rack-centre"] .connectivity-strip strong {
+  font-weight: 700;
+}
+
+[data-product="rack-centre"] .connectivity-meta {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+[data-product="rack-centre"] .connectivity-link {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+[data-product="rack-centre"] .connectivity-legend {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #5b7388;
+}
+
+[data-product="rack-centre"] .connectivity-legend p {
+  margin: 0;
+}
+
+[data-product="rack-centre"] .muted-copy {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: #5b7388;
+  line-height: 1.5;
+}
+
 [data-product="rack-centre"] .empty {
   color: #8999a7;
   padding: 20px;
@@ -1835,6 +1918,30 @@
   gap: 8px;
 }
 
+[data-product="rack-centre"] .odoo-integration-head {
+  margin-bottom: 8px;
+}
+
+[data-product="rack-centre"] .odoo-panel-header {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+[data-product="rack-centre"] .odoo-panel-header .sync-actions {
+  flex: 1 1 260px;
+  justify-content: flex-end;
+}
+
+[data-product="rack-centre"] .odoo-outbound-panel .sync-counts {
+  padding: 0 8px;
+}
+
+@media (max-width: 760px) {
+  [data-product="rack-centre"] .odoo-panel-header .sync-actions {
+    justify-content: flex-start;
+  }
+}
+
 [data-product="rack-centre"] .sync-counts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -2126,6 +2233,74 @@
 [data-product="rack-centre"] .precheck-list span {
   color: #708195;
   font-size: 12px;
+}
+
+[data-product="rack-centre"] .precheck-photo-capture {
+  display: grid;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+[data-product="rack-centre"] .precheck-photo-capture__header {
+  display: grid;
+  gap: 4px;
+}
+
+[data-product="rack-centre"] .precheck-photo-capture__header strong {
+  font-size: 13px;
+  color: #23364c;
+}
+
+[data-product="rack-centre"] .precheck-photo-capture__stage {
+  display: grid;
+  gap: 12px;
+}
+
+[data-product="rack-centre"] .precheck-photo-capture__video,
+[data-product="rack-centre"] .precheck-photo-capture__image {
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--rc-border, #e4eaf0);
+  background: #0f1b2a;
+}
+
+[data-product="rack-centre"] .precheck-photo-capture__image {
+  background: #edf2f7;
+}
+
+[data-product="rack-centre"] .precheck-photo-capture__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+[data-product="rack-centre"] .precheck-photo-capture__actions--stack {
+  flex-direction: column;
+  align-items: stretch;
+  max-width: 420px;
+}
+
+[data-product="rack-centre"] .precheck-photo-capture__actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+}
+
+[data-product="rack-centre"] .precheck-photo-capture__error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid #f0d3a8;
+  background: #fff8ef;
+  color: #8a5a12;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 [data-product="rack-centre"] .visit-journey {

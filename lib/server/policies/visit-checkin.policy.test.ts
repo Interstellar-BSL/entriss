@@ -62,3 +62,45 @@ test("still blocks already checked-in visits when hours are skipped", () => {
       error instanceof PolicyError && error.policyCode === "ALREADY_CHECKED_IN",
   );
 });
+
+test("requires a stored visitor photo when requireVisitorPhoto is enabled", () => {
+  assert.throws(
+    () =>
+      enforceVisitCheckInPolicy(
+        approvedVisit,
+        { ...branchOutsideHours, requireVisitorPhoto: true },
+        { source: "kiosk", skipBranchOperatingHours: true },
+      ),
+    (error: unknown) =>
+      error instanceof PolicyError && error.policyCode === "PHOTO_REQUIRED",
+  );
+});
+
+test("accepts a persisted visitor photo for check-in", () => {
+  assert.doesNotThrow(() =>
+    enforceVisitCheckInPolicy(
+      {
+        ...approvedVisit,
+        visitor: { photoUrl: "data:image/jpeg;base64,abc123" },
+      },
+      { ...branchOutsideHours, requireVisitorPhoto: true },
+      { source: "kiosk", skipBranchOperatingHours: true },
+    ),
+  );
+});
+
+test("rejects filename-only photo references", () => {
+  assert.throws(
+    () =>
+      enforceVisitCheckInPolicy(
+        {
+          ...approvedVisit,
+          visitor: { photoUrl: "placeholder.jpg" },
+        },
+        { ...branchOutsideHours, requireVisitorPhoto: true },
+        { source: "kiosk", skipBranchOperatingHours: true },
+      ),
+    (error: unknown) =>
+      error instanceof PolicyError && error.policyCode === "PHOTO_REQUIRED",
+  );
+});

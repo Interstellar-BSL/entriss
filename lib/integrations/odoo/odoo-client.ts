@@ -1,8 +1,8 @@
 import {
   getOdooAccessRequestsPath,
-  getOdooApiToken,
   getOdooBaseUrl,
   getOdooPageSize,
+  getOdooReadToken,
   isOdooConfigured,
 } from "./odoo-config";
 import type { OdooAccessRequestDto, OdooImportIssue } from "./odoo-dto";
@@ -21,6 +21,8 @@ export type OdooListQuery = {
   dateFrom?: string;
   /** UTC date or date-time. A date alone is 23:59:59 that day on the server. */
   dateTo?: string;
+  /** Requests/visitors changed at or after this time (API v2.0 incremental sync). */
+  updatedSince?: string;
   limit?: number;
   offset?: number;
 };
@@ -121,6 +123,10 @@ function buildUrl(config: OdooClientConfig, query: OdooListQuery) {
   if (query.dateTo) {
     assertQueryDate(query.dateTo, "date_to");
     url.searchParams.set("date_to", query.dateTo);
+  }
+  if (query.updatedSince) {
+    assertQueryDate(query.updatedSince, "updated_since");
+    url.searchParams.set("updated_since", query.updatedSince);
   }
   return { url, limit, offset };
 }
@@ -347,7 +353,7 @@ export function getOdooClient(): OdooClient {
   return createOdooClient({
     config: {
       baseUrl: getOdooBaseUrl() as string,
-      apiToken: getOdooApiToken() as string,
+      apiToken: getOdooReadToken() as string,
       accessRequestsPath: getOdooAccessRequestsPath(),
       pageSize: getOdooPageSize(),
     },

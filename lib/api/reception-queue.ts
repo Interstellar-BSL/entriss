@@ -19,6 +19,15 @@ export interface ReceptionQueueCard {
   hseTone: string;
   fingerprintLabel: string;
   fingerprintTone: string;
+  fingerprintCaptureLabel: string | null;
+  fingerprintCaptureTone: string;
+  biostarSyncLabel: string | null;
+  biostarSyncTone: string;
+  biostarUserId: string | null;
+  fingerprintEnrollmentLabel: string;
+  fingerprintEnrollmentTone: string;
+  biostarAccessLabel: string | null;
+  biostarAccessTone: string;
   confirmAllowed: boolean;
   confirmReason: string | null;
   canCheckOut: boolean;

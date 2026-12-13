@@ -1,0 +1,273 @@
+{
+  "lab": {
+    "biostarBaseUrl": "https://127.0.0.1",
+    "mode": "live",
+    "note": "Physical HID capture must be confirmed in the kiosk UI on this Windows host. This script exercises the post-capture server path with discarded-sample metadata only.",
+    "vercelLimitation": "Deployed Vercel cannot call https://127.0.0.1 BioStar. Use on-prem Next.js or a site agent/tunnel for production."
+  },
+  "consentMissing": {
+    "ok": false,
+    "captureStatus": "Failed",
+    "message": "Explicit fingerprint capture consent is required."
+  },
+  "captureFailed": {
+    "ok": false,
+    "captureStatus": "Reader unavailable",
+    "biostarSyncStatus": "Pending"
+  },
+  "firstSync": {
+    "ok": true,
+    "captureStatus": "Captured",
+    "biostarSyncStatus": "Synchronized",
+    "enrollmentStatus": "Enrollment unavailable",
+    "biostarUserId": "910465027",
+    "loginId": "e_910465027",
+    "created": false,
+    "updated": true,
+    "message": "Fingerprint captured successfully. Visitor record synchronized with BioStar 2. Biometric enrollment is not yet available.",
+    "bothSucceeded": true,
+    "captureEvent": {
+      "visitorId": "434755cc-42eb-40aa-8ce1-c77c91530776",
+      "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+      "provider": "hid-digitalpersona",
+      "outcome": "captured",
+      "consentAt": "2026-12-13T15:12:39.814Z",
+      "capturedAt": "2026-12-13T15:12:39.814Z",
+      "discardedPayloadLength": 2048,
+      "sampleRef": "lab-capture-ref-1",
+      "failureCode": null,
+      "biostarUserId": "910465027",
+      "biostarSyncStatus": "synchronized",
+      "biostarSyncedAt": "2026-12-13T15:12:39.814Z"
+    }
+  },
+  "remoteAfterFirst": {
+    "userId": "910465027",
+    "name": "Dev Leumas",
+    "start": "2026-11-23T07:20:00.00Z",
+    "expiry": "2026-12-18T07:00:00.00Z",
+    "fingerprintTemplateCount": 0
+  },
+  "secondSync": {
+    "ok": true,
+    "created": false,
+    "updated": true,
+    "biostarUserId": "910465027",
+    "sameUser": true
+  },
+  "remoteAfterSecond": {
+    "userId": "910465027",
+    "fingerprintTemplateCount": 0
+  },
+  "stored": {
+    "link": {
+      "loginId": "e_910465027",
+      "lastError": null,
+      "revokedAt": null,
+      "visitorId": "434755cc-42eb-40aa-8ce1-c77c91530776",
+      "cardNumber": null,
+      "lastVisitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+      "accessStatus": "user_synced",
+      "lastSyncedAt": "2026-12-13T15:12:45.972Z",
+      "biostarUserId": "910465027",
+      "cardAssignedAt": null,
+      "entrissAccessCardId": null
+    },
+    "captureEvent": {
+      "outcome": "captured",
+      "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+      "provider": "hid-digitalpersona",
+      "consentAt": "2026-12-13T15:12:44.701Z",
+      "sampleRef": "lab-capture-ref-2",
+      "visitorId": "434755cc-42eb-40aa-8ce1-c77c91530776",
+      "capturedAt": "2026-12-13T15:12:44.701Z",
+      "failureCode": null,
+      "biostarUserId": "910465027",
+      "biostarSyncedAt": "2026-12-13T15:12:44.701Z",
+      "biostarSyncStatus": "synchronized",
+      "discardedPayloadLength": 1980
+    },
+    "biometricEnrollmentPresent": false
+  },
+  "audits": [
+    {
+      "action": "BIOSTAR_VISITOR_SYNCHRONIZED",
+      "at": "2026-12-13T15:12:48.480Z",
+      "metadata": {
+        "created": false,
+        "loginId": "e_910465027",
+        "updated": true,
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "enrollment": false,
+        "biostarUserId": "910465027"
+      }
+    },
+    {
+      "action": "BIOSTAR_USER_UPSERTED",
+      "at": "2026-12-13T15:12:47.225Z",
+      "metadata": {
+        "created": false,
+        "loginId": "e_910465027",
+        "updated": true,
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "accessStatus": "user_synced",
+        "biostarUserId": "910465027"
+      }
+    },
+    {
+      "action": "FINGERPRINT_CAPTURE_COMPLETED",
+      "at": "2026-12-13T15:12:44.702Z",
+      "metadata": {
+        "outcome": "captured",
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "provider": "hid-digitalpersona",
+        "sampleRef": "lab-capture-ref-2",
+        "enrollment": false,
+        "discardedPayloadLength": 1980
+      }
+    },
+    {
+      "action": "BIOSTAR_VISITOR_SYNCHRONIZED",
+      "at": "2026-12-13T15:12:43.629Z",
+      "metadata": {
+        "created": false,
+        "loginId": "e_910465027",
+        "updated": true,
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "enrollment": false,
+        "biostarUserId": "910465027"
+      }
+    },
+    {
+      "action": "BIOSTAR_USER_UPSERTED",
+      "at": "2026-12-13T15:12:42.392Z",
+      "metadata": {
+        "created": false,
+        "loginId": "e_910465027",
+        "updated": true,
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "accessStatus": "user_synced",
+        "biostarUserId": "910465027"
+      }
+    },
+    {
+      "action": "FINGERPRINT_CAPTURE_COMPLETED",
+      "at": "2026-12-13T15:12:39.815Z",
+      "metadata": {
+        "outcome": "captured",
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "provider": "hid-digitalpersona",
+        "sampleRef": "lab-capture-ref-1",
+        "enrollment": false,
+        "discardedPayloadLength": 2048
+      }
+    },
+    {
+      "action": "FINGERPRINT_CAPTURE_FAILED",
+      "at": "2026-12-13T15:12:38.821Z",
+      "metadata": {
+        "message": "Reader disconnected (lab simulation)",
+        "outcome": "reader_disconnected",
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "provider": "hid-digitalpersona"
+      }
+    },
+    {
+      "action": "FINGERPRINT_CAPTURE_FAILED",
+      "at": "2026-12-13T15:12:36.892Z",
+      "metadata": {
+        "outcome": "consent_required",
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "provider": "hid-digitalpersona"
+      }
+    },
+    {
+      "action": "BIOSTAR_VISITOR_SYNCHRONIZED",
+      "at": "2026-12-13T15:12:17.619Z",
+      "metadata": {
+        "created": false,
+        "loginId": "e_910465027",
+        "updated": true,
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "enrollment": false,
+        "biostarUserId": "910465027"
+      }
+    },
+    {
+      "action": "BIOSTAR_USER_UPSERTED",
+      "at": "2026-12-13T15:12:16.394Z",
+      "metadata": {
+        "created": false,
+        "loginId": "e_910465027",
+        "updated": true,
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "accessStatus": "user_synced",
+        "biostarUserId": "910465027"
+      }
+    },
+    {
+      "action": "FINGERPRINT_CAPTURE_COMPLETED",
+      "at": "2026-12-13T15:12:13.393Z",
+      "metadata": {
+        "outcome": "captured",
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "provider": "hid-digitalpersona",
+        "sampleRef": "lab-capture-ref-2",
+        "enrollment": false,
+        "discardedPayloadLength": 1980
+      }
+    },
+    {
+      "action": "BIOSTAR_VISITOR_SYNCHRONIZED",
+      "at": "2026-12-13T15:12:12.325Z",
+      "metadata": {
+        "created": false,
+        "loginId": "e_910465027",
+        "updated": true,
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "enrollment": false,
+        "biostarUserId": "910465027"
+      }
+    },
+    {
+      "action": "BIOSTAR_USER_UPSERTED",
+      "at": "2026-12-13T15:12:11.060Z",
+      "metadata": {
+        "created": false,
+        "loginId": "e_910465027",
+        "updated": true,
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "accessStatus": "user_synced",
+        "biostarUserId": "910465027"
+      }
+    },
+    {
+      "action": "FINGERPRINT_CAPTURE_COMPLETED",
+      "at": "2026-12-13T15:12:07.885Z",
+      "metadata": {
+        "outcome": "captured",
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "provider": "hid-digitalpersona",
+        "sampleRef": "lab-capture-ref-1",
+        "enrollment": false,
+        "discardedPayloadLength": 2048
+      }
+    },
+    {
+      "action": "FINGERPRINT_CAPTURE_FAILED",
+      "at": "2026-12-13T15:12:06.889Z",
+      "metadata": {
+        "message": "Reader disconnected (lab simulation)",
+        "outcome": "reader_disconnected",
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "provider": "hid-digitalpersona"
+      }
+    }
+  ],
+  "verdict": {
+    "captureNeverMarkedEnrolled": true,
+    "biostarFingerprintTemplatesStillZero": true,
+    "duplicateUserPrevented": true,
+    "bothSucceeded": true
+  }
+}

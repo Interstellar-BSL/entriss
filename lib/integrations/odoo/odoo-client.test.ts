@@ -108,6 +108,30 @@ describe("createOdooClient", () => {
     assert.equal(missed, null);
   });
 
+  it("sends updated_since for incremental sync", async () => {
+    let query = "";
+    const client = createOdooClient({
+      config,
+      sleep: async () => undefined,
+      fetchImpl: async (input) => {
+        query = new URL(String(input)).search;
+        return jsonResponse({
+          count: 0,
+          total: 0,
+          limit: 1,
+          offset: 0,
+          results: [],
+        });
+      },
+    });
+
+    await client.listApprovedAccessRequests({
+      updatedSince: "2026-12-11T08:00:00Z",
+    });
+    const params = new URLSearchParams(query);
+    assert.equal(params.get("updated_since"), "2026-12-11T08:00:00Z");
+  });
+
   it("sends a UTC date range and a Lagos day as that UTC window", async () => {
     const queries: string[] = [];
     const client = createOdooClient({

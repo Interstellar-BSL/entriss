@@ -5,6 +5,7 @@ import "./command-centre.css";
 import { AccessRequestsWidget } from "@/components/rack-centre/dashboard/access-requests-widget";
 import { ActivityFeed } from "@/components/rack-centre/dashboard/activity-feed";
 import { CommandCentreKpiCards } from "@/components/rack-centre/dashboard/kpi-cards";
+import { OdooConnectivityBanner } from "@/components/rack-centre/dashboard/odoo-connectivity-banner";
 import { RackIcon } from "@/components/rack-centre/shell/icon";
 import { VisitorActivityTrend } from "@/components/rack-centre/dashboard/visitor-activity-trend";
 import { getSessionUser } from "@/lib/auth/session";
@@ -46,6 +47,7 @@ export async function CommandCentre() {
         </div>
       </div>
 
+      <OdooConnectivityBanner />
       <CommandCentreKpiCards kpis={data.kpis} />
       <VisitorActivityTrend
         points={data.trend.points}

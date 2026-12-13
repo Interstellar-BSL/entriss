@@ -97,8 +97,30 @@ function memoryRepository(): OdooImportRepository & {
         (row) => row.organizationId === org && row.accessRequestId === accessRequestId,
       );
     },
+    async findLinkByOdooVisitorId(org, odooVisitorId) {
+      return (
+        links.find(
+          (row) => row.organizationId === org && row.odooVisitorId === odooVisitorId,
+        ) ?? null
+      );
+    },
+    async findLinkByExternalRef(org, accessRequestId, externalRef) {
+      return (
+        links.find(
+          (row) =>
+            row.organizationId === org &&
+            row.accessRequestId === accessRequestId &&
+            row.externalRef === externalRef,
+        ) ?? null
+      );
+    },
     async createLink(data) {
-      const row: OdooStoredLink = { id: nextId(), ...data };
+      const row: OdooStoredLink = {
+        id: nextId(),
+        ...data,
+        odooVisitorId: data.odooVisitorId ?? null,
+        externalRef: data.externalRef ?? null,
+      };
       links.push(row);
       return row;
     },

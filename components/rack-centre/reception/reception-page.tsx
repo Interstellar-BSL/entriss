@@ -499,9 +499,38 @@ export function RackCentreReceptionPage() {
                   <Badge label={card.hseLabel} tone={card.hseTone} />
                 </div>
                 <div>
-                  <span>Fingerprint</span>
-                  <Badge label={card.fingerprintLabel} tone={card.fingerprintTone} />
+                  <span>FP capture</span>
+                  <Badge
+                    label={card.fingerprintCaptureLabel ?? "Not started"}
+                    tone={card.fingerprintCaptureTone}
+                  />
                 </div>
+                <div>
+                  <span>BioStar sync</span>
+                  <Badge
+                    label={card.biostarSyncLabel ?? "Pending"}
+                    tone={card.biostarSyncTone}
+                  />
+                </div>
+                <div>
+                  <span>FP enrollment</span>
+                  <Badge
+                    label={card.fingerprintEnrollmentLabel}
+                    tone={card.fingerprintEnrollmentTone}
+                  />
+                </div>
+                {card.biostarUserId ? (
+                  <div>
+                    <span>BioStar user</span>
+                    <Badge label={card.biostarUserId} tone="" />
+                  </div>
+                ) : null}
+                {card.biostarAccessLabel ? (
+                  <div>
+                    <span>BioStar access</span>
+                    <Badge label={card.biostarAccessLabel} tone={card.biostarAccessTone} />
+                  </div>
+                ) : null}
               </div>
               <div className="card-actions">
                 <button

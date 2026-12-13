@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 
+import { PreCheckInPhotoCapture } from "@/components/rack-centre/precheckin/precheckin-photo-capture";
 import { PreCheckInShell } from "@/components/rack-centre/precheckin/precheckin-shell";
 import { PreCheckInStepper } from "@/components/rack-centre/precheckin/precheckin-stepper";
 import {
@@ -14,6 +15,7 @@ import {
   emptyDraft,
   type PreCheckInDraft,
 } from "@/components/rack-centre/precheckin/types";
+import { isAcceptedPhotoDataUrl } from "@/lib/rack-centre/precheckin-photo-capture";
 import {
   nextPreCheckStep,
   previousPreCheckStep,
@@ -309,15 +311,10 @@ export function PreCheckInExperience({ token }: { token: string }) {
         return;
       }
       const assessment = asAssessment(returning);
-      const photo = draft.photoDataUrl?.trim() ?? "";
-      const hasPhoto =
-        photo.startsWith("data:image/") ||
-        photo.startsWith("https://") ||
-        photo.startsWith("http://") ||
-        photo.startsWith("/");
+      const hasPhoto = isAcceptedPhotoDataUrl(draft.photoDataUrl);
       const photoName = draft.photoName || (hasPhoto ? "Visitor photo" : "");
       if (!hasPhoto) {
-        setNotice("Upload a visitor photo to continue. A filename alone is not enough.");
+        setNotice("Take or upload a visitor photograph to continue. A filename alone is not enough.");
         return;
       }
       if (assessment.identityReuse === "reuse" && !draft.policiesAcknowledged) {
@@ -500,51 +497,19 @@ export function PreCheckInExperience({ token }: { token: string }) {
                           autoComplete="organization-title"
                         />
                       </label>
-                      <label className="field">
-                        Photo
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            if (!file) {
-                              update({ photoName: "", photoDataUrl: "" });
-                              return;
-                            }
-                            if (file.size > 1_200_000) {
-                              setNotice("Choose a photo smaller than about 1 MB.");
-                              event.target.value = "";
-                              return;
-                            }
-                            const reader = new FileReader();
-                            reader.onload = () => {
-                              const result = typeof reader.result === "string" ? reader.result : "";
-                              if (!result.startsWith("data:image/")) {
-                                setNotice("That file could not be read as an image.");
-                                return;
-                              }
-                              update({ photoName: file.name, photoDataUrl: result });
-                              setNotice(null);
-                            };
-                            reader.onerror = () => setNotice("The photo could not be read.");
-                            reader.readAsDataURL(file);
-                          }}
-                        />
-                      </label>
                     </div>
-                    {draft.photoDataUrl?.startsWith("data:image/") ? (
-                      <div className="photo-profile" style={{ marginTop: 12 }}>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={draft.photoDataUrl}
-                          alt="Uploaded visitor photo"
-                          width={72}
-                          height={72}
-                          style={{ borderRadius: 10, objectFit: "cover" }}
-                        />
-                        <span className="field-hint">Photo ready for arrival check-in.</span>
-                      </div>
-                    ) : null}
+                    <div style={{ marginTop: 15 }}>
+                      <PreCheckInPhotoCapture
+                        photoDataUrl={draft.photoDataUrl}
+                        photoName={draft.photoName}
+                        returningPhotoOnFile={Boolean(
+                          returning?.recognised && isAcceptedPhotoDataUrl(draft.photoDataUrl),
+                        )}
+                        disabled={busy}
+                        onNotice={setNotice}
+                        onChange={(next) => update(next)}
+                      />
+                    </div>
                     <label className="field" style={{ marginTop: 15 }}>
                       Identification document (optional)
                       <input
@@ -749,9 +714,9 @@ export function PreCheckInExperience({ token }: { token: string }) {
                     <div className="summary-line">
                       <span>Photo</span>
                       <strong>
-                        {draft.photoDataUrl?.startsWith("data:image/")
-                          ? draft.photoName || "Uploaded"
-                          : draft.photoName || "—"}
+                        {isAcceptedPhotoDataUrl(draft.photoDataUrl)
+                          ? draft.photoName || "Photograph on file"
+                          : "Not uploaded"}
                       </strong>
                     </div>
                     <div className="summary-line">

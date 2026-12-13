@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { FingerprintCaptureSyncStep } from "@/components/rack-centre/kiosk/fingerprint-capture-sync-step";
 import { RackIcon } from "@/components/rack-centre/shell/icon";
 import {
   CheckInSuccess,
@@ -17,12 +18,20 @@ import {
   getRackCentreVisitorProfile,
   type RackCentreVisitorProfile,
 } from "@/lib/api/visitors";
+import { ensureHidFingerprintSdkLoaded } from "@/lib/devices/fingerprint/browser/hid-fingerprint-client";
 import { formatAccessClock } from "@/lib/rack-centre/access-window";
 import { runKioskCheckIn } from "@/lib/kiosk/kiosk-check-in-workflow";
+import {
+  endKioskTiming,
+  newKioskTimingSessionId,
+  startKioskTiming,
+} from "@/lib/kiosk/kiosk-timing";
 import {
   resolveKioskBlocker,
   statusClassForTone,
 } from "@/lib/kiosk/kiosk-blocker-messages";
+import { presentBiometricJourneyStatus } from "@/lib/rack-centre/precheckin-photo-capture";
+import { storedImageUrl } from "@/lib/rack-centre/stored-image";
 import {
   accessWindowSummary,
   deviceDeclarationLabel,
@@ -58,6 +67,12 @@ type SuccessDetails = {
   checkInTime: string;
   accessUntil: string;
   destination: string;
+};
+
+type OutstandingItem = {
+  id: string;
+  label: string;
+  action: string;
 };
 
 function initials(name: string) {
@@ -119,7 +134,7 @@ export function RackCentreVisitConfirm({
   onBack: () => void;
 }) {
   const steps = journey === "scan" ? SCAN_STEPS : FIND_STEPS;
-  const [phase, setPhase] = useState<"confirm" | "success">("confirm");
+  const [phase, setPhase] = useState<"confirm" | "fingerprint" | "checkin" | "success">("confirm");
   const [profile, setProfile] = useState<RackCentreVisitorProfile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [requirements, setRequirements] = useState<Requirements | null | "error">(null);
@@ -127,6 +142,19 @@ export function RackCentreVisitConfirm({
   const [blockedStep, setBlockedStep] = useState<"validate" | "compliance" | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
   const [success, setSuccess] = useState<SuccessDetails | null>(null);
+  const [captureSyncMessage, setCaptureSyncMessage] = useState<string | null>(null);
+  const [biostarUserId, setBiostarUserId] = useState<string | null>(null);
+  const timingSessionRef = useRef(newKioskTimingSessionId());
+  const checkInStartedRef = useRef(false);
+
+  useEffect(() => {
+    startKioskTiming(timingSessionRef.current, "qr_to_confirm");
+    endKioskTiming(timingSessionRef.current, "qr_to_confirm");
+    startKioskTiming(timingSessionRef.current, "qr_to_checkin_total");
+    void ensureHidFingerprintSdkLoaded().catch(() => {
+      // Warm-up is best-effort; fingerprint step surfaces reader errors.
+    });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -193,10 +221,62 @@ export function RackCentreVisitConfirm({
     : "Not recorded";
   const name = `${selected.visit.visitor.firstName} ${selected.visit.visitor.lastName}`.trim();
   const company = selected.visit.visitor.company?.trim() || "Company not specified";
+  const photoUrl =
+    storedImageUrl(profile?.visitor.photoUrl) ??
+    storedImageUrl(selected.visit.visitor.photoUrl);
+  const photoStatus = photoUrl ? "On file" : "Missing";
+  const biometric = presentBiometricJourneyStatus({
+    captureSucceeded: Boolean(captureSyncMessage),
+    enrollmentConfirmed: false,
+    verificationSucceeded: false,
+    enrollmentServiceAvailable: false,
+    matchingServiceAvailable: false,
+  });
+
+  const outstanding: OutstandingItem[] = [];
+  if (!photoUrl) {
+    outstanding.push({
+      id: "photo",
+      label: "Visitor photo required",
+      action: "Capture or upload a visitor photograph at reception / assisted check-in.",
+    });
+  }
+  if (requirements && requirements !== "error") {
+    if (requirements.identityRequired && identity !== "Verified") {
+      outstanding.push({
+        id: "identity",
+        label: "Identity verification incomplete",
+        action: "Complete Prembly identity verification before check-in.",
+      });
+    }
+    if (requirements.hseRequired && hse !== "Valid" && hse !== "Expiring soon") {
+      outstanding.push({
+        id: "hse",
+        label: hse === "Expired" ? "HSE induction expired" : "HSE induction incomplete",
+        action: "Complete or renew the site safety induction.",
+      });
+    }
+  }
+  const advisory: OutstandingItem[] = [];
+  if (devices === "Not recorded") {
+    advisory.push({
+      id: "devices",
+      label: "Device declaration not recorded",
+      action: "Review the visitor device declaration with security if required by site policy.",
+    });
+  }
+  const blockingOutstanding = outstanding;
+  const visibleOutstanding = [...outstanding, ...advisory];
 
   function journeyPhase(): KioskJourneyPhase {
     if (phase === "success") {
       return "success";
+    }
+    if (phase === "fingerprint") {
+      return "fingerprint";
+    }
+    if (phase === "checkin") {
+      return "checkin";
     }
     if (blockedStep === "compliance") {
       return "compliance";
@@ -207,13 +287,17 @@ export function RackCentreVisitConfirm({
     return "confirm";
   }
 
-  async function confirmAndCheckIn() {
-    if (checkingIn) {
-      return;
-    }
+  function validateEligibility(): boolean {
     if (!profile || requirements === "error" || !requirements) {
       setNotice("Visit requirements could not be loaded. Please see the reception officer.");
-      return;
+      return false;
+    }
+
+    if (!photoUrl) {
+      setBlockedStep("compliance");
+      const blocker = resolveKioskBlocker("PHOTO_REQUIRED");
+      setNotice(`${blocker.title}: ${blocker.message}`);
+      return false;
     }
 
     const identityLabel = asIdentity(profile.verification.status);
@@ -258,17 +342,55 @@ export function RackCentreVisitConfirm({
       } else {
         setNotice(noticeText);
       }
+      return false;
+    }
+    setBlockedStep(null);
+    setNotice(null);
+    return true;
+  }
+
+  function continueToFingerprint() {
+    if (!validateEligibility()) {
+      return;
+    }
+    startKioskTiming(timingSessionRef.current, "confirm_to_fingerprint_start");
+    endKioskTiming(timingSessionRef.current, "confirm_to_fingerprint_start");
+    startKioskTiming(timingSessionRef.current, "fingerprint_start_to_capture");
+    setPhase("fingerprint");
+  }
+
+  async function confirmAndCheckIn() {
+    if (checkingIn || checkInStartedRef.current) {
+      return;
+    }
+    if (!validateEligibility()) {
+      return;
+    }
+    if (!captureSyncMessage) {
+      setPhase("fingerprint");
+      setNotice("Complete fingerprint capture and BioStar visitor sync before check-in.");
       return;
     }
 
+    checkInStartedRef.current = true;
     setCheckingIn(true);
     setNotice(null);
     setBlockedStep(null);
+    setPhase("checkin");
+    startKioskTiming(timingSessionRef.current, "biostar_to_checkin");
     try {
       const outcome = await runKioskCheckIn({
         visitId: selected.visit.id,
         visitorId: selected.visit.visitor.id,
+        photoUrl,
+        photo: photoUrl,
         source: "kiosk",
+      });
+      endKioskTiming(timingSessionRef.current, "biostar_to_checkin", {
+        outcome: outcome.kind,
+      });
+      endKioskTiming(timingSessionRef.current, "qr_to_checkin_total", {
+        outcome: outcome.kind,
       });
       if (outcome.kind === "checked-in") {
         const stamped = outcome.visit.checkedInAt
@@ -286,6 +408,97 @@ export function RackCentreVisitConfirm({
         setPhase("success");
         return;
       }
+      checkInStartedRef.current = false;
+      if (outcome.kind === "approval-required" || outcome.kind === "pending") {
+        setNotice("Check-in is waiting for approval. Please see the reception officer.");
+        setBlockedStep("validate");
+        setPhase("confirm");
+        return;
+      }
+      const blocker = resolveKioskBlocker(outcome.code, outcome.message);
+      setNotice(`${blocker.title}: ${blocker.message}`);
+      setBlockedStep(
+        outcome.code === "IDENTITY_REQUIRED" ||
+          outcome.code === "HSE_REQUIRED" ||
+          outcome.code === "PHOTO_REQUIRED" ||
+          outcome.code === "DOCUMENTS_REQUIRED"
+          ? "compliance"
+          : "validate",
+      );
+      setPhase("confirm");
+    } finally {
+      setCheckingIn(false);
+    }
+  }
+
+  function finishAndClear() {
+    setProfile(null);
+    setCaptureSyncMessage(null);
+    setBiostarUserId(null);
+    setSuccess(null);
+    setNotice(null);
+    onBack();
+  }
+
+  async function confirmAndCheckInAfterCapture(
+    message: string,
+    nextBiostarUserId: string | null,
+  ) {
+    if (checkingIn || checkInStartedRef.current) {
+      return;
+    }
+    if (!photoUrl) {
+      setPhase("confirm");
+      const blocker = resolveKioskBlocker("PHOTO_REQUIRED");
+      setNotice(`${blocker.title}: ${blocker.message}`);
+      return;
+    }
+    if (!profile || requirements === "error" || !requirements) {
+      setPhase("confirm");
+      setNotice("Visit requirements could not be loaded. Please see the reception officer.");
+      return;
+    }
+
+    checkInStartedRef.current = true;
+    setCheckingIn(true);
+    setNotice(null);
+    setBlockedStep(null);
+    setCaptureSyncMessage(message);
+    setBiostarUserId(nextBiostarUserId);
+    setPhase("checkin");
+    startKioskTiming(timingSessionRef.current, "biostar_to_checkin");
+    try {
+      const outcome = await runKioskCheckIn({
+        visitId: selected.visit.id,
+        visitorId: selected.visit.visitor.id,
+        photoUrl,
+        photo: photoUrl,
+        source: "kiosk",
+      });
+      endKioskTiming(timingSessionRef.current, "biostar_to_checkin", {
+        outcome: outcome.kind,
+      });
+      endKioskTiming(timingSessionRef.current, "qr_to_checkin_total", {
+        outcome: outcome.kind,
+      });
+      if (outcome.kind === "checked-in") {
+        const stamped = outcome.visit.checkedInAt
+          ? formatAccessClock(new Date(outcome.visit.checkedInAt))
+          : formatLagosStamp(new Date().toISOString());
+        const accessUntil = selected.windowEnd
+          ? formatAccessClock(selected.windowEnd)
+          : window.value.replace(/^Valid until /, "") || "Not recorded";
+        setSuccess({
+          firstName: selected.visit.visitor.firstName,
+          checkInTime: stamped,
+          accessUntil,
+          destination: selected.destination,
+        });
+        setPhase("success");
+        return;
+      }
+      checkInStartedRef.current = false;
+      setPhase("confirm");
       if (outcome.kind === "approval-required" || outcome.kind === "pending") {
         setNotice("Check-in is waiting for approval. Please see the reception officer.");
         setBlockedStep("validate");
@@ -294,7 +507,10 @@ export function RackCentreVisitConfirm({
       const blocker = resolveKioskBlocker(outcome.code, outcome.message);
       setNotice(`${blocker.title}: ${blocker.message}`);
       setBlockedStep(
-        outcome.code === "IDENTITY_REQUIRED" || outcome.code === "HSE_REQUIRED"
+        outcome.code === "PHOTO_REQUIRED" ||
+          outcome.code === "DOCUMENTS_REQUIRED" ||
+          outcome.code === "IDENTITY_REQUIRED" ||
+          outcome.code === "HSE_REQUIRED"
           ? "compliance"
           : "validate",
       );
@@ -310,8 +526,41 @@ export function RackCentreVisitConfirm({
         checkInTime={success.checkInTime}
         accessUntil={success.accessUntil}
         destination={success.destination}
-        onFinish={onBack}
+        onFinish={finishAndClear}
       />
+    );
+  }
+
+  if (phase === "fingerprint" || phase === "checkin") {
+    return (
+      <main className="kiosk-flow">
+        <KioskProgress steps={steps} states={kioskJourneyStates(journeyPhase(), blockedStep)} />
+        {phase === "checkin" && checkingIn ? (
+          <div className="kiosk-confirm">
+            <div className="visitor-confirm">
+              <RackIcon name="check" size={48} />
+              <div>
+                <div className="eyebrow">Check-in</div>
+                <h1>Checking you in…</h1>
+                <p>Confirming access window, photo, and visit requirements.</p>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <FingerprintCaptureSyncStep
+            visitorId={selected.visit.visitor.id}
+            visitId={selected.visit.id}
+            visitorFirstName={selected.visit.visitor.firstName}
+            timingSessionId={timingSessionRef.current}
+            onBack={() => setPhase("confirm")}
+            onComplete={(result) => {
+              setCaptureSyncMessage(result.message);
+              setBiostarUserId(result.biostarUserId);
+              void confirmAndCheckInAfterCapture(result.message, result.biostarUserId);
+            }}
+          />
+        )}
+      </main>
     );
   }
 
@@ -320,12 +569,25 @@ export function RackCentreVisitConfirm({
       <KioskProgress steps={steps} states={kioskJourneyStates(journeyPhase(), blockedStep)} />
       <div className="kiosk-confirm">
         <div className="visitor-confirm">
-          <span className="avatar lg">{initials(name)}</span>
+          {photoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              className="avatar lg"
+              src={photoUrl}
+              alt={`Photograph of ${name}`}
+              width={88}
+              height={88}
+              style={{ objectFit: "cover", borderRadius: 18 }}
+            />
+          ) : (
+            <span className="avatar lg">{initials(name)}</span>
+          )}
           <div>
-            <div className="eyebrow">Visitor found</div>
-            <h1>Welcome back, {selected.visit.visitor.firstName}</h1>
+            <div className="eyebrow">Confirm identity</div>
+            <h1>{name}</h1>
             <p>
               {company} · Request {selected.reference}
+              {selected.location ? ` · ${selected.location}` : ""}
             </p>
           </div>
         </div>
@@ -335,61 +597,76 @@ export function RackCentreVisitConfirm({
           <KStatus icon="shield" label="Identity" value={identity} />
           <KStatus icon="check" label="HSE induction" value={hse} />
           <KStatus icon="device" label="Devices" value={devices} />
+          <KStatus icon="user" label="Visitor photo" value={photoStatus} />
+          <KStatus
+            icon="fingerprint"
+            label="Fingerprint capture"
+            value={biometric.capture === "Captured" ? "Captured" : "Required"}
+          />
+          <KStatus
+            icon="shield"
+            label="Biometric enrollment"
+            value={biometric.enrollment}
+          />
         </div>
-        <div className="fingerprint-callout">
-          <RackIcon name="fingerprint" size={42} />
-          <div>
-            <strong>
-              {profile?.fingerprint.value === "Enrolled"
-                ? "Fingerprint enrolled"
-                : profile?.fingerprint.value === "Not enrolled"
-                  ? "Fingerprint enrollment required"
-                  : /WBF|Lite Client|Workstation|WebSDK|driver OK|agent/i.test(
-                        profile?.fingerprint.detail ?? "",
-                      )
-                    ? "Fingerprint runtime not ready"
-                    : "Fingerprint reader unavailable"}
-            </strong>
-            <span>
-              {profile?.fingerprint.value === "Enrolled"
-                ? "Enrollment is on file for this visitor."
-                : profile?.fingerprint.detail ||
-                  "A reception officer will assist after you confirm. Check-in is not marked enrolled until a real capture succeeds."}
+        {visibleOutstanding.length > 0 ? (
+          <div className="fingerprint-callout" role="status">
+            <RackIcon name="alert" size={42} />
+            <div>
+              <strong>
+                {blockingOutstanding.length > 0
+                  ? "Additional information required"
+                  : "Review before continuing"}
+              </strong>
+              <span>
+                {visibleOutstanding.map((item) => item.label).join(" · ")}.
+                {blockingOutstanding.length > 0
+                  ? " Resolve blocking items, then return to fast check-in."
+                  : " Device declaration is advisory and does not block fingerprint capture."}
+              </span>
+              <ul style={{ margin: "0.75rem 0 0", paddingLeft: "1.2rem" }}>
+                {visibleOutstanding.map((item) => (
+                  <li key={item.id}>
+                    {item.label} — {item.action}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <span className={statusClassForTone(blockingOutstanding.length > 0 ? "warning" : "ready")}>
+              <i />
+              {blockingOutstanding.length > 0 ? "Pending" : "Ready"}
             </span>
           </div>
-          <span
-            className={statusClassForTone(
-              profile?.fingerprint.value === "Enrolled"
-                ? "ready"
-                : profile?.fingerprint.value === "Not enrolled"
-                  ? "warning"
-                  : "warning",
-            )}
-          >
-            <i />
-            {profile?.fingerprint.value === "Enrolled"
-              ? "Ready"
-              : profile?.fingerprint.value === "Not enrolled"
-                ? "Enrollment required"
-                : /ConfigManagerErrorCode 28/i.test(profile?.fingerprint.detail ?? "")
-                  ? "Driver missing"
-                  : /WBF|Lite Client|Workstation|WebSDK|driver OK/i.test(
-                        profile?.fingerprint.detail ?? "",
-                      )
-                    ? "SDK unavailable"
-                    : "Reader unavailable"}
-          </span>
-        </div>
+        ) : (
+          <div className="fingerprint-callout">
+            <RackIcon name="fingerprint" size={42} />
+            <div>
+              <strong>
+                {captureSyncMessage
+                  ? "Fingerprint captured · BioStar visitor ready"
+                  : "Fingerprint capture then BioStar visitor sync"}
+              </strong>
+              <span>
+                {captureSyncMessage ?? biometric.limitation}
+                {biostarUserId ? ` BioStar user ${biostarUserId}.` : ""}
+              </span>
+            </div>
+            <span className={statusClassForTone(captureSyncMessage ? "ready" : "warning")}>
+              <i />
+              {captureSyncMessage ? "Ready" : biometric.enrollment}
+            </span>
+          </div>
+        )}
         {notice ? (
           <p className="kiosk-find-error" role="alert">
             {notice}
           </p>
         ) : null}
-        {!notice && window.allowed && identity === "Verified" && (hse === "Valid" || hse === "Expiring soon") ? (
+        {!notice && blockingOutstanding.length === 0 && window.allowed && identity === "Verified" && (hse === "Valid" || hse === "Expiring soon") ? (
           <p className="kiosk-find-note" role="status">
             <span className={statusClassForTone("ready")}>
               <i />
-              Ready for check-in
+              {captureSyncMessage ? "Ready for check-in" : "Ready for fingerprint capture"}
             </span>
           </p>
         ) : null}
@@ -397,15 +674,27 @@ export function RackCentreVisitConfirm({
           <button type="button" className="kiosk-btn" onClick={onReject}>
             This is not me
           </button>
-          <button
-            type="button"
-            className="kiosk-btn primary"
-            onClick={() => void confirmAndCheckIn()}
-            disabled={checkingIn || loadingProfile}
-          >
-            {checkingIn ? "Checking you in…" : "Confirm & check in"}
-            {checkingIn ? null : <RackIcon name="arrow" />}
-          </button>
+          {captureSyncMessage ? (
+            <button
+              type="button"
+              className="kiosk-btn primary"
+              onClick={() => void confirmAndCheckIn()}
+              disabled={checkingIn || loadingProfile || blockingOutstanding.length > 0}
+            >
+              {checkingIn ? "Checking you in…" : "Confirm & check in"}
+              {checkingIn ? null : <RackIcon name="arrow" />}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="kiosk-btn primary"
+              onClick={continueToFingerprint}
+              disabled={loadingProfile || blockingOutstanding.length > 0}
+            >
+              Continue to fingerprint
+              <RackIcon name="arrow" />
+            </button>
+          )}
         </div>
       </div>
     </main>

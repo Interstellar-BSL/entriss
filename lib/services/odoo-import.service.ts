@@ -192,8 +192,32 @@ export function createPrismaOdooImportRepository(
         where: { organizationId, accessRequestId },
       });
     },
+    async findLinkByOdooVisitorId(organizationId, odooVisitorId) {
+      return tx.odooRequestVisitor.findFirst({
+        where: { organizationId, odooVisitorId },
+      });
+    },
+    async findLinkByExternalRef(organizationId, accessRequestId, externalRef) {
+      return tx.odooRequestVisitor.findFirst({
+        where: { organizationId, accessRequestId, externalRef },
+      });
+    },
     async createLink(data) {
-      return tx.odooRequestVisitor.create({ data });
+      return tx.odooRequestVisitor.create({
+        data: {
+          organizationId: data.organizationId,
+          accessRequestId: data.accessRequestId,
+          visitorId: data.visitorId,
+          odooPartnerId: data.odooPartnerId,
+          odooVisitorId: data.odooVisitorId ?? null,
+          externalRef: data.externalRef ?? null,
+          contentHash: data.contentHash ?? null,
+          sourceUpdatedAt: data.sourceUpdatedAt ?? null,
+          windowStart: data.windowStart ?? null,
+          windowEnd: data.windowEnd ?? null,
+          addedLocally: data.addedLocally ?? false,
+        },
+      });
     },
     async updateLink(id, data) {
       return tx.odooRequestVisitor.update({ where: { id }, data });

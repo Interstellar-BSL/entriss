@@ -1,0 +1,127 @@
+{
+  "verdict": {
+    "enrollmentSucceeded": false,
+    "fabricatedSuccess": false,
+    "hidCapturePreserved": true
+  },
+  "hidSdk": {
+    "packages": [
+      "@digitalpersona/fingerprint",
+      "@digitalpersona/websdk",
+      "@digitalpersona/devices"
+    ],
+    "sampleFormatUsed": "Intermediate",
+    "fingerJetDll": {
+      "found": true,
+      "paths": [
+        "C:\\Windows\\System32\\dpfj.dll"
+      ]
+    },
+    "fingerJetSdkIntegratedInEntriss": false,
+    "fingerJetLicensedExportToBioStarProven": false,
+    "adcHasDpFpEngine": true,
+    "templatesPortable": false
+  },
+  "biostar": {
+    "devices": [],
+    "deviceCount": 0,
+    "userFingerprintTemplateCount": 0,
+    "userId": "910465027"
+  },
+  "assessment": {
+    "supportedDirectHidToBioStar": false,
+    "canEnrollViaBioStarDevice": false,
+    "biostarDeviceCount": 0,
+    "fingerprintTemplateCount": 0,
+    "blockers": [
+      {
+        "code": "HID_INTERMEDIATE_NOT_BIOSTAR_TEMPLATE",
+        "message": "HID WebSDK SampleFormat.Intermediate is a capture sample, not a BioStar enrollment template."
+      },
+      {
+        "code": "FINGERJET_SDK_NOT_INSTALLED",
+        "message": "dpfj.dll may exist on Windows, but the U.are.U FingerJet developer SDK (headers, licensed API usage, enrollment FMD tooling) is not integrated into Entriss. Presence of a DLL alone is not a supported enrollment interface. ADC DPFPEngineDP.dll is not a documented BioStar template exporter."
+      },
+      {
+        "code": "NO_DOCUMENTED_HID_TO_BIOSTAR_CONVERSION",
+        "message": "No licensed, documented HID/FingerJet → BioStar 384-byte template conversion is available for this POC. Suprema requires Base64 templates that decode to exactly 384 bytes and directs ISO/ANSI import questions to Suprema consultation. Truncating or padding FMDs is forbidden."
+      },
+      {
+        "code": "NO_BIOSTAR_FINGERPRINT_DEVICE",
+        "message": "BioStar device directory is empty. Supported enrollment requires a Suprema-managed scanner via POST /api/devices/{id}/scan_fingerprint."
+      }
+    ],
+    "shortestSupportedAlternative": "Add a Suprema BioStar-managed fingerprint device to the local lab, then enroll with scan_fingerprint → identify_finger → verify_fingerprint → PUT user fingerprint_templates. Keep HID DP4500 for capture diagnostics only until a licensed conversion exists."
+  },
+  "tests": {
+    "consentMissing": {
+      "ok": false,
+      "code": "consent_required"
+    },
+    "enrollAttempt": {
+      "ok": false,
+      "code": "NO_BIOSTAR_FINGERPRINT_DEVICE",
+      "message": "Add a Suprema BioStar-managed fingerprint device to the local lab, then enroll with scan_fingerprint → identify_finger → verify_fingerprint → PUT user fingerprint_templates. Keep HID DP4500 for capture diagnostics only until a licensed conversion exists.",
+      "alreadyEnrolled": false
+    },
+    "reconcile": {
+      "enrolledInBioStar": false,
+      "fingerprintTemplateCount": 0,
+      "entrissEnrollment": null
+    },
+    "enrollmentBeforePresent": false,
+    "enrollmentAfterPresent": false
+  },
+  "audits": [
+    {
+      "action": "BIOSTAR_FINGERPRINT_ENROLL_FAILED",
+      "at": "2026-12-13T01:18:54.238Z",
+      "metadata": {
+        "code": "NO_BIOSTAR_FINGERPRINT_DEVICE",
+        "message": "Add a Suprema BioStar-managed fingerprint device to the local lab, then enroll with scan_fingerprint → identify_finger → verify_fingerprint → PUT user fingerprint_templates. Keep HID DP4500 for capture diagnostics only until a licensed conversion exists.",
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "blockers": [
+          "HID_INTERMEDIATE_NOT_BIOSTAR_TEMPLATE",
+          "FINGERJET_SDK_NOT_INSTALLED",
+          "NO_DOCUMENTED_HID_TO_BIOSTAR_CONVERSION",
+          "NO_BIOSTAR_FINGERPRINT_DEVICE"
+        ],
+        "inventedConversion": false,
+        "hidCapturePreserved": true
+      }
+    },
+    {
+      "action": "BIOSTAR_FINGERPRINT_ENROLL_FAILED",
+      "at": "2026-12-13T01:18:52.804Z",
+      "metadata": {
+        "reason": "CONSENT_REQUIRED",
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f"
+      }
+    },
+    {
+      "action": "BIOSTAR_FINGERPRINT_ENROLL_FAILED",
+      "at": "2026-12-13T01:17:23.955Z",
+      "metadata": {
+        "code": "NO_BIOSTAR_FINGERPRINT_DEVICE",
+        "message": "Add a Suprema BioStar-managed fingerprint device to the local lab, then enroll with scan_fingerprint → identify_finger → verify_fingerprint → PUT user fingerprint_templates. Keep HID DP4500 for capture diagnostics only until a licensed conversion exists.",
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "blockers": [
+          "HID_INTERMEDIATE_NOT_BIOSTAR_TEMPLATE",
+          "FINGERJET_SDK_NOT_INSTALLED",
+          "NO_DOCUMENTED_HID_TO_BIOSTAR_CONVERSION",
+          "NO_BIOSTAR_FINGERPRINT_DEVICE"
+        ],
+        "inventedConversion": false,
+        "hidCapturePreserved": true
+      }
+    },
+    {
+      "action": "BIOSTAR_FINGERPRINT_ENROLL_FAILED",
+      "at": "2026-12-13T01:17:22.491Z",
+      "metadata": {
+        "reason": "CONSENT_REQUIRED",
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f"
+      }
+    }
+  ]
+}

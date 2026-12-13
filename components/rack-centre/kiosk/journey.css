@@ -160,6 +160,33 @@
   }
 }
 
+[data-product="rack-centre"] .kiosk-connectivity-banner {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid #f3d0d0;
+  background: #fdf2f2;
+  color: #8a3b3b;
+}
+
+[data-product="rack-centre"] .kiosk-connectivity-banner strong {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+[data-product="rack-centre"] .kiosk-connectivity-banner p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+[data-product="rack-centre"] .kiosk-connectivity-note {
+  margin-top: 8px !important;
+  opacity: 0.9;
+  font-size: 12px !important;
+}
+
 @media (max-width: 760px) {
   [data-product="rack-centre"] .scanner .kiosk-scan-camera,
   [data-product="rack-centre"] .scanner .kiosk-scan-camera > div,

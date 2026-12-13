@@ -373,6 +373,19 @@ export interface ReceptionQueueCard {
   hseTone: string;
   fingerprintLabel: ReceptionFingerprint;
   fingerprintTone: string;
+  /** HID capture event — not enrollment. */
+  fingerprintCaptureLabel: string | null;
+  fingerprintCaptureTone: string;
+  /** BioStar user sync after capture — not fingerprint enrollment. */
+  biostarSyncLabel: string | null;
+  biostarSyncTone: string;
+  biostarUserId: string | null;
+  /** Always distinct from capture/sync; Enrolled only after real BioStar FP enroll. */
+  fingerprintEnrollmentLabel: string;
+  fingerprintEnrollmentTone: string;
+  /** BioStar credential lifecycle — separate from fingerprint enrollment. */
+  biostarAccessLabel: string | null;
+  biostarAccessTone: string;
   confirmAllowed: boolean;
   confirmReason: string | null;
   canCheckOut: boolean;

@@ -178,6 +178,10 @@ export function handleApiError(err: unknown) {
     const statusCode =
       err.code === "RATE_LIMITED"
         ? 429
+        : err.code === "ODOO_SYNC_RATE_LIMITED"
+          ? 429
+        : err.code === "ODOO_VISITOR_UNCONFIRMED"
+          ? 409
         : err.code === "VISITOR_NOT_FOUND" ||
             err.code === "VISITOR_NOTE_NOT_FOUND" ||
             err.code === "VISIT_NOT_FOUND" ||
@@ -195,11 +199,22 @@ export function handleApiError(err: unknown) {
             ? 403
             : err.code === "NOT_IMPLEMENTED"
               ? 501
-              : err.code === "ODOO_SYNC_FAILED"
+              : err.code === "ODOO_SYNC_FAILED" ||
+                  err.code === "BIOSTAR_SYNC_FAILED" ||
+                  err.code === "BIOSTAR_CARD_ASSIGN_FAILED" ||
+                  err.code === "BIOSTAR_CARD_ENROLL_FAILED" ||
+                  err.code === "BIOSTAR_REVOKE_UNCONFIRMED"
                 ? 502
-                : err.code === "ODOO_NOT_CONFIGURED"
+                : err.code === "ODOO_NOT_CONFIGURED" ||
+                    err.code === "BIOSTAR_NOT_CONFIGURED" ||
+                    err.code === "BIOSTAR_MODE_DISABLED" ||
+                    err.code === "BIOSTAR_CARD_REQUIRED" ||
+                    err.code === "BIOSTAR_LINK_MISSING" ||
+                    err.code === "BIOSTAR_USER_MISSING"
                   ? 400
-          : err.code === "FORBIDDEN" || err.code === "LAST_OWNER"
+          : err.code === "FORBIDDEN" ||
+              err.code === "LAST_OWNER" ||
+              err.code === "BIOSTAR_ORG_MISMATCH"
             ? 403
           : err.code === "BRANCH_CODE_TAKEN" ||
               err.code === "BRANCH_CONFLICT" ||

@@ -24,6 +24,29 @@ export type OrgDeviceSettingsBlob = {
       quality: number | null;
     }
   >;
+  /** HID capture events only — never samples/templates; not enrollment. */
+  fingerprintCaptureEvents?: Record<
+    string,
+    {
+      visitorId: string;
+      visitId: string;
+      provider: string;
+      outcome: "captured" | "failed";
+      consentAt: string;
+      capturedAt: string;
+      discardedPayloadLength: number | null;
+      sampleRef: string | null;
+      failureCode: string | null;
+      biostarUserId: string | null;
+      biostarSyncStatus:
+        | "pending"
+        | "synchronized"
+        | "failed"
+        | "not_connected"
+        | "not_required";
+      biostarSyncedAt: string | null;
+    }
+  >;
 };
 
 function readEnv(name: string): string | undefined {

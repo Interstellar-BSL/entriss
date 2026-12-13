@@ -1,6 +1,6 @@
 export const PRECHECK_STEPS = [
   { id: "registration", title: "Registration", hint: "Confirm the request and email on this invitation." },
-  { id: "details", title: "Visitor Details", hint: "Phone, photo, and devices you are bringing." },
+  { id: "details", title: "Visitor Details", hint: "Phone, take a photo, and devices you are bringing." },
   { id: "identity", title: "Identity Verification", hint: "Prembly checks the identity number. The number is not stored." },
   { id: "safety", title: "Safety & Compliance", hint: "Complete the site safety induction." },
   { id: "review", title: "Review & Submit", hint: "Check the details before submitting." },

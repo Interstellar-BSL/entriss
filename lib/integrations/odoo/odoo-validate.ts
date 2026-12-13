@@ -164,6 +164,8 @@ function parseVisitor(
     return null;
   }
   return {
+    id: readOdooId(record.id),
+    externalRef: readOdooText(record.external_ref),
     name: readOdooText(record.name),
     designation: readOdooText(record.designation),
     company: readOdooText(record.company),
@@ -176,6 +178,7 @@ function parseVisitor(
     checkedIn: readDate(record.checked_in, `${path}.checked_in`, issues),
     checkedOut: readDate(record.checked_out, `${path}.checked_out`, issues),
     accessCard: parseCard(record.access_card, `${path}.access_card`, issues),
+    updatedAt: readDate(record.updated_at, `${path}.updated_at`, issues),
   };
 }
 
@@ -282,6 +285,7 @@ export function parseOdooAccessRequest(value: unknown): OdooParsedRecord {
     fromPortal: readOdooBoolean(record.from_portal),
     approvedBy: readOdooLink(record.approved_by),
     approvedDate: readDate(record.approved_date, "approved_date", issues),
+    updatedAt: readDate(record.updated_at, "updated_at", issues),
     areasAccessed: readAreas(record.areas_accessed, issues),
     visitors,
   };

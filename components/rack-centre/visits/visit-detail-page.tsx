@@ -160,6 +160,9 @@ export function VisitDetailPage({ visitId }: { visitId: string }) {
                   <div><span>Current location</span><strong>{detail.visit.location}</strong></div>
                   <div><span>Access card</span><strong>{detail.card}</strong></div>
                   <div><span>Fingerprint status</span><strong>{detail.fingerprint}</strong></div>
+                  {detail.biostarAccess ? (
+                    <div><span>BioStar access</span><strong>{detail.biostarAccess.label}</strong></div>
+                  ) : null}
                 </div>
                 <div className="info-grid">
                   <div><span>Purpose</span><strong>{detail.visit.purpose}</strong></div>
@@ -210,6 +213,9 @@ export function VisitDetailPage({ visitId }: { visitId: string }) {
                     <div><span>Card status</span><strong>{detail.accessCard?.status ?? "Not assigned"}</strong></div>
                     {detail.accessCard?.validity ? <div><span>Validity</span><strong>{detail.accessCard.validity}</strong></div> : null}
                     <div><span>Fingerprint</span><strong>{detail.fingerprint}</strong></div>
+                    {detail.biostarAccess ? (
+                      <div><span>BioStar access</span><strong>{detail.biostarAccess.label}</strong></div>
+                    ) : null}
                   </div>
                 </section>
               </div>

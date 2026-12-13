@@ -31,11 +31,14 @@ export type MappedOdooAccessRequest = {
 
 export type MappedOdooRequestVisitor = {
   partnerKey: string;
+  odooVisitorId: string | null;
+  externalRef: string | null;
   firstName: string;
   lastName: string;
   email: string | null;
   phone: string | null;
   company: string | null;
+  designation: string | null;
   checkInStatus: string | null;
   checkedIn: string | null;
   checkedOut: string | null;
@@ -132,7 +135,8 @@ export function mapOdooAccessRequest(
   dto: OdooAccessRequestDto,
   issues: OdooImportIssue[] = [],
 ): NormalizedOdooAccessRequest {
-  const sourceUpdatedAt = dto.approvedDate ?? dto.requestDate;
+  const sourceUpdatedAt =
+    dto.updatedAt ?? dto.approvedDate ?? dto.requestDate;
   const pending = dto.visitors.flatMap((visitor, index) => {
     const name = splitVisitorName(visitor.name);
     if (!name) {
@@ -144,17 +148,22 @@ export function mapOdooAccessRequest(
       });
       return [];
     }
+    const visitorUpdatedAt =
+      visitor.updatedAt ?? visitor.checkedIn ?? visitor.checkedOut ?? sourceUpdatedAt;
     return [
       {
+        odooVisitorId: visitor.id,
+        externalRef: clipText(visitor.externalRef, 128),
         firstName: name.firstName,
         lastName: name.lastName,
         email: clipText(visitor.email, ODOO_FIELD_LIMITS.email),
         phone: clipText(visitor.phone, ODOO_FIELD_LIMITS.phone),
         company: clipText(visitor.company, ODOO_FIELD_LIMITS.company),
+        designation: clipText(visitor.designation, 120),
         checkInStatus: visitor.checkInStatus,
         checkedIn: visitor.checkedIn,
         checkedOut: visitor.checkedOut,
-        sourceUpdatedAt: visitor.checkedIn ?? visitor.checkedOut ?? sourceUpdatedAt,
+        sourceUpdatedAt: visitorUpdatedAt,
         accessCard: visitor.accessCard,
         sourceIndex: index,
       },
@@ -170,7 +179,7 @@ export function mapOdooAccessRequest(
     const card = mapOdooAccessCard(
       visitor.accessCard,
       visitor.partnerKey,
-      sourceUpdatedAt,
+      visitor.sourceUpdatedAt ?? sourceUpdatedAt,
     );
     if (!card) {
       issues.push({
@@ -203,11 +212,14 @@ export function mapOdooAccessRequest(
     },
     visitors: visitors.map((visitor) => ({
       partnerKey: visitor.partnerKey,
+      odooVisitorId: visitor.odooVisitorId,
+      externalRef: visitor.externalRef,
       firstName: visitor.firstName,
       lastName: visitor.lastName,
       email: visitor.email,
       phone: visitor.phone,
       company: visitor.company,
+      designation: visitor.designation,
       checkInStatus: visitor.checkInStatus,
       checkedIn: visitor.checkedIn,
       checkedOut: visitor.checkedOut,

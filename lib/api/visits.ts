@@ -353,6 +353,12 @@ export interface RackCentreVisitDetail {
   card: string;
   accessCard: { number: string; status: string; validity: string | null } | null;
   fingerprint: string;
+  biostarAccess: {
+    label: string;
+    tone: string;
+    biostarUserId: string | null;
+    cardNumber: string | null;
+  } | null;
   document: string;
   qr: {
     status: "not_issued" | "active" | "expired" | "revoked";

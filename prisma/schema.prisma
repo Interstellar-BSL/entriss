@@ -244,8 +244,25 @@ model OrganizationSettings {
   lateArrivalGraceMinutes  Int @default(0)
   /// When true, Rack Centre check-in requires a completed, unexpired HSE induction.
   hseRequired Boolean @default(false)
-  /// SIMULATED records outbound events locally. LIVE reports that Odoo has no write API.
+  /// SIMULATED records outbound events locally. LIVE delivers real Odoo v2 writes when configured.
   odooOutboundMode String @default("SIMULATED") @db.VarChar(20)
+  /// Last successful inbound sync watermark (UTC). Used with updated_since + overlap.
+  odooInboundWatermark DateTime?
+  /// Wall clock of the last inbound sync attempt. Enforces the one-per-minute poll limit.
+  odooLastInboundSyncAt DateTime?
+  /// ONLINE | UNAVAILABLE | UNKNOWN — last Odoo reachability probe (P10).
+  odooConnectivityState String @default("UNKNOWN") @db.VarChar(20)
+  odooLastReachableAt DateTime?
+  odooLastProbeAt DateTime?
+  odooLastConnectivityError String? @db.Text
+  /// Exclusive lock expiry for the Odoo resilience worker (UTC).
+  odooWorkerLockUntil DateTime?
+  odooWorkerLockToken String? @db.VarChar(64)
+  odooWorkerBackoffUntil DateTime?
+  odooWorkerFailureStreak Int @default(0)
+  odooLastRecoveryAt DateTime?
+  /// SUCCEEDED | PARTIAL | FAILED | SKIPPED — last automatic recovery cycle.
+  odooLastRecoveryStatus String? @db.VarChar(40)
   /// When true, a Rack Centre visit QR is issued only after identity verification succeeds.
   identityVerificationRequired Boolean @default(false)
   /// Used when an imported request does not match an Entriss branch. Rack Centre only.
@@ -913,8 +930,11 @@ enum OdooOutboundMode {
 
 enum OdooOutboundEventType {
   VISITOR_ADDED
+  VISITOR_UPDATED
   CHECK_IN
   CHECK_OUT
+  CARD_ISSUED
+  CARD_RETURNED
 }
 
 enum OdooOutboundStatus {
@@ -923,8 +943,7 @@ enum OdooOutboundStatus {
   FAILED
 }
 
-/// An Entriss change waiting to be reflected in Odoo.
-/// The live API has no write endpoint, so delivery is simulated unless mode is LIVE.
+/// An Entriss change waiting to be reflected in Odoo (API v2.0 writes when LIVE).
 model OdooOutboundEvent {
   id               String                 @id @default(cuid())
   organizationId   String
@@ -937,9 +956,12 @@ model OdooOutboundEvent {
   accessRequestId  String?
   visitorId        String?
   visitId          String?
+  requestVisitorId String?
   reference        String?                @db.VarChar(128)
+  correlationId    String?                @db.VarChar(80)
   payload          Json
   response         Json?
+  odooAcknowledgment Json?
   errorSummary     String?                @db.Text
   lastAttemptAt    DateTime?
   nextAttemptAt    DateTime?
@@ -952,6 +974,7 @@ model OdooOutboundEvent {
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, status, nextAttemptAt])
   @@index([organizationId, createdAt])
+  @@index([organizationId, requestVisitorId])
   @@map("odoo_outbound_events")
 }
 
@@ -1030,6 +1053,10 @@ model OdooRequestVisitor {
   accessRequestId String
   visitorId       String
   odooPartnerId   String    @db.VarChar(128)
+  /// Odoo visitor row id from API v2.0 (`visitors[].id`). Required for write paths.
+  odooVisitorId   String?   @db.VarChar(64)
+  /// Vendor external reference sent to / returned from Odoo (`visitors[].external_ref`).
+  externalRef     String?   @db.VarChar(128)
   /// Copied from the access request so each visitor carries the window used at arrival.
   windowStart     DateTime?
   windowEnd       DateTime?
@@ -1049,7 +1076,9 @@ model OdooRequestVisitor {
   registrationException RegistrationException?
 
   @@unique([organizationId, accessRequestId, odooPartnerId], map: "odoo_request_visitors_request_partner_key")
+  @@unique([organizationId, odooVisitorId])
   @@index([organizationId, visitorId])
+  @@index([organizationId, externalRef])
   @@index([accessRequestId])
   @@map("odoo_request_visitors")
 }

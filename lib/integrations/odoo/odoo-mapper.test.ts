@@ -31,8 +31,11 @@ const approvedRequest = {
   approved_by: { id: 41, name: "DC Manager" },
   approved_date: "2026-11-23T18:11:29.964947",
   areas_accessed: ["Office Building", "Data Centre (LGS1)"],
+  updated_at: "2026-11-24T08:02:11.120934",
   visitors: [
     {
+      id: 63218,
+      external_ref: "GATE-5521",
       name: "Tunde Bello",
       designation: "Field Engineer",
       company: "Example Telecom Ltd",
@@ -44,6 +47,7 @@ const approvedRequest = {
       check_in_status: "checked_in",
       checked_in: "2026-11-23T16:41:07",
       checked_out: null,
+      updated_at: "2026-11-24T08:02:11.120934",
       access_card: {
         number: "E0:05744",
         holder_name: "Tunde Bello",
@@ -77,10 +81,14 @@ describe("parseOdooAccessRequest", () => {
       "Office Building",
       "Data Centre (LGS1)",
     ]);
+    assert.equal(parsed.dto?.updatedAt, "2026-11-24T08:02:11.120Z");
+    assert.equal(parsed.dto?.visitors[0]?.id, "63218");
+    assert.equal(parsed.dto?.visitors[0]?.externalRef, "GATE-5521");
     assert.equal(parsed.dto?.visitors[0]?.email, null);
     assert.equal(parsed.dto?.visitors[0]?.phone, "08000000000");
     assert.equal(parsed.dto?.visitors[0]?.checkInStatus, "checked_in");
     assert.equal(parsed.dto?.visitors[0]?.checkedOut, null);
+    assert.equal(parsed.dto?.visitors[0]?.updatedAt, "2026-11-24T08:02:11.120Z");
     assert.equal(parsed.dto?.visitors[0]?.accessCard?.number, "E0:05744");
     assert.equal(parsed.dto?.visitors[0]?.accessCard?.status, "issued");
     assert.equal(parsed.issues.some((issue) => issue.severity === "error"), false);
@@ -151,7 +159,10 @@ describe("dryRunOdooImport", () => {
     assert.equal(draft.cards[0]?.status, "ACTIVE");
     assert.equal(draft.cards[0]?.odooCardId, "card:E0:05744");
     assert.equal(draft.cards[0]?.partnerKey, draft.visitors[0]?.partnerKey);
-    assert.equal(draft.visitors[0]?.partnerKey.startsWith("rc:"), true);
+    assert.equal(draft.visitors[0]?.odooVisitorId, "63218");
+    assert.equal(draft.visitors[0]?.externalRef, "GATE-5521");
+    assert.equal(draft.visitors[0]?.partnerKey, "odoo:63218");
+    assert.equal(draft.request.sourceUpdatedAt, "2026-11-24T08:02:11.120Z");
   });
 
   it("skips a nameless visitor and a card that was not issued", () => {

@@ -5,8 +5,8 @@ import type { KioskStepState } from "@/lib/rack-centre/kiosk-find-visit";
 
 import "@/components/rack-centre/kiosk/journey.css";
 
-export const SCAN_STEPS = ["Scan", "Confirm", "Validate", "Compliance", "Fingerprint", "Check-In"] as const;
-export const FIND_STEPS = ["Find Visit", "Confirm", "Validate", "Compliance", "Fingerprint", "Check-In"] as const;
+export const SCAN_STEPS = ["Scan", "Confirm", "Fingerprint", "Check-In"] as const;
+export const FIND_STEPS = ["Find Visit", "Confirm", "Fingerprint", "Check-In"] as const;
 
 /** Exact Figma horizontal kiosk progress bar. */
 export function KioskProgress({
@@ -59,7 +59,16 @@ export function KStatus({
   value: string;
 }) {
   const tone =
-    ["Verified", "Valid", "Enrolled", "Ready"].includes(value) || value.startsWith("Valid until")
+    [
+      "Verified",
+      "Valid",
+      "Enrolled",
+      "Ready",
+      "Captured",
+      "Synchronized",
+      "Not required",
+      "On file",
+    ].includes(value) || value.startsWith("Valid until")
       ? "ok"
       : [
             "Pending",
@@ -69,6 +78,14 @@ export function KStatus({
             "Next step",
             "Not enrolled",
             "Not available",
+            "Enrollment unavailable",
+            "Verification unavailable",
+            "Not verified",
+            "Capturing",
+            "Synchronizing",
+            "Not connected",
+            "Missing",
+            "Required",
           ].includes(value) ||
           value.startsWith("Opens") ||
           value.startsWith("Too early")
@@ -125,7 +142,7 @@ export function CheckInSuccess({
         </div>
       </div>
       <button type="button" className="kiosk-btn primary" onClick={onFinish}>
-        Finish
+        Process next visitor
       </button>
     </main>
   );

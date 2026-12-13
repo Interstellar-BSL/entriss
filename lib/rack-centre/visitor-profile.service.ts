@@ -10,6 +10,7 @@ import { identityStatusLabel } from "@/lib/rack-centre/identity";
 import { visitorIdentitySnapshot } from "@/lib/rack-centre/identity.service";
 import { AUDIT_EVENTS, operationalEventCode } from "@/lib/rack-centre/audit-log";
 import { formatApprovedWindow } from "@/lib/rack-centre/request-window-status";
+import { storedImageUrl } from "@/lib/rack-centre/stored-image";
 import {
   formatOnsiteSince,
   formatProfileCreated,
@@ -224,7 +225,7 @@ export async function getRackCentreVisitorProfile(ctx: TenantContext, visitorId:
       email: visitor.email,
       phone: visitor.phone,
       company: visitor.company,
-      photoUrl: visitor.photoUrl,
+      photoUrl: storedImageUrl(visitor.photoUrl),
       createdAt: visitor.createdAt.toISOString(),
       createdLabel: formatProfileCreated(visitor.createdAt),
       imported: Boolean(visitor.odooPartnerId) && !visitor.odooPartnerId?.startsWith(LOCAL_PARTNER_PREFIX),

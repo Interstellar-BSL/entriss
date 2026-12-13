@@ -49,8 +49,13 @@ type PartnerIdentity = {
   disambiguator?: number;
 };
 
+/** Stable partner key when Odoo supplies visitors[].id (API v2.0). */
+export function odooVisitorPartnerKey(odooVisitorId: string): string {
+  return `odoo:${odooVisitorId.trim()}`;
+}
+
 /**
- * Stable person key. The Access Request API does not send a visitor id.
+ * Stable person key when Odoo does not supply a visitor id.
  * Email wins, then phone digits, then name and company.
  */
 export function visitorPartnerKey(identity: PartnerIdentity): string {
@@ -68,11 +73,21 @@ export function visitorPartnerKey(identity: PartnerIdentity): string {
   return `rc:${createHash("sha256").update(material).digest("hex")}`;
 }
 
-export function assignPartnerKeys<T extends PartnerIdentity>(
+type PartnerIdentityWithOdooId = PartnerIdentity & {
+  odooVisitorId?: string | null;
+};
+
+export function assignPartnerKeys<T extends PartnerIdentityWithOdooId>(
   visitors: readonly T[],
 ): Array<T & { partnerKey: string }> {
   const seen = new Map<string, number>();
   return visitors.map((visitor) => {
+    if (visitor.odooVisitorId?.trim()) {
+      const partnerKey = odooVisitorPartnerKey(visitor.odooVisitorId);
+      const count = seen.get(partnerKey) ?? 0;
+      seen.set(partnerKey, count + 1);
+      return { ...visitor, partnerKey };
+    }
     const base = visitorPartnerKey(visitor);
     const count = seen.get(base) ?? 0;
     seen.set(base, count + 1);

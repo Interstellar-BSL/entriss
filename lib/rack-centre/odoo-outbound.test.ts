@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { OdooApiError } from "@/lib/integrations/odoo/odoo-errors";
+import type { OdooWriteClient } from "@/lib/integrations/odoo/odoo-write-client";
+
 import { deliverOutbound } from "./odoo-outbound-adapter";
 import {
-  LIVE_OUTBOUND_MESSAGE,
   OUTBOUND_MAX_ATTEMPTS,
+  WRITE_TOKEN_MISSING_MESSAGE,
   applyDeliveryResult,
   checkInKey,
   decideOutboundDelivery,
+  eventNeedsOdooVisitorId,
+  outboundStatusLabel,
   visitorAddedKey,
 } from "./odoo-outbound";
 
@@ -104,7 +109,20 @@ describe("applyDeliveryResult", () => {
     assert.equal(last.retryable, false);
   });
 
-  it("does not retry a contract rejection", () => {
+  it("defers without burning attempts when a dependency is unresolved", () => {
+    const next = applyDeliveryResult({
+      accepted: false,
+      retryable: true,
+      attemptCount: 1,
+      now,
+      deferred: true,
+    });
+    assert.equal(next.status, "PENDING");
+    assert.equal(next.attemptCount, 1);
+    assert.equal(next.nextAttemptAt?.toISOString(), "2026-12-10T12:00:30.000Z");
+  });
+
+  it("does not retry a permanent rejection", () => {
     const next = applyDeliveryResult({
       accepted: false,
       retryable: false,
@@ -130,24 +148,128 @@ describe("deliverOutbound", () => {
     assert.equal(result.body.reference, "REQ0000057996");
   });
 
-  it("rejects live delivery because the API has no write method", async () => {
+  it("fails live delivery clearly when the write token is missing", async () => {
     const result = await deliverOutbound(
       "LIVE",
-      { event: "check_out", reference: "REQ0000057996" },
+      { event: "check_out", eventType: "CHECK_OUT", reference: "REQ0000057996" },
       now,
+      { isWriteConfigured: () => false },
     );
     assert.equal(result.accepted, false);
     assert.equal(result.retryable, false);
-    assert.equal(result.statusCode, 405);
-    assert.equal(result.body.message, LIVE_OUTBOUND_MESSAGE);
+    assert.equal(result.statusCode, 503);
+    assert.equal(result.body.message, WRITE_TOKEN_MISSING_MESSAGE);
     assert.equal(result.body.sent, false);
+  });
+
+  it("delivers a live check-in through the write client", async () => {
+    const calls: Array<{ visitorId: string; body: { at?: string } }> = [];
+    const writeClient: OdooWriteClient = {
+      addVisitor: async () => {
+        throw new Error("unused");
+      },
+      updateVisitor: async () => {
+        throw new Error("unused");
+      },
+      issueCard: async () => {
+        throw new Error("unused");
+      },
+      returnCard: async () => {
+        throw new Error("unused");
+      },
+      checkIn: async (visitorId, body) => {
+        calls.push({ visitorId, body });
+        return {
+          statusCode: 200,
+          changed: true,
+          visitor: { id: 63218, check_in_status: "checked_in" },
+          body: { changed: true, visitor: { id: 63218 } },
+        };
+      },
+      checkOut: async () => {
+        throw new Error("unused");
+      },
+    };
+
+    const result = await deliverOutbound(
+      "LIVE",
+      {
+        event: "check_in",
+        eventType: "CHECK_IN",
+        reference: "REQ0000058068",
+        odooVisitorId: "63218",
+        at: "2026-12-11T09:28:00+01:00",
+      },
+      now,
+      { writeClient, isWriteConfigured: () => true },
+    );
+
+    assert.equal(result.accepted, true);
+    assert.equal(result.body.sent, true);
+    assert.equal(result.body.simulated, false);
+    assert.equal(result.body.odooVisitorId, "63218");
+    assert.deepEqual(calls, [
+      { visitorId: "63218", body: { at: "2026-12-11T09:28:00+01:00" } },
+    ]);
+  });
+
+  it("classifies permanent Odoo write failures", async () => {
+    const writeClient: OdooWriteClient = {
+      addVisitor: async () => {
+        throw new Error("unused");
+      },
+      updateVisitor: async () => {
+        throw new Error("unused");
+      },
+      issueCard: async () => {
+        throw new OdooApiError("Access card is held by someone else", 409, false, "card_in_use");
+      },
+      returnCard: async () => {
+        throw new Error("unused");
+      },
+      checkIn: async () => {
+        throw new Error("unused");
+      },
+      checkOut: async () => {
+        throw new Error("unused");
+      },
+    };
+
+    const result = await deliverOutbound(
+      "LIVE",
+      {
+        event: "card.issued",
+        eventType: "CARD_ISSUED",
+        odooVisitorId: "63218",
+        cardNumber: "E0:05744",
+      },
+      now,
+      { writeClient, isWriteConfigured: () => true },
+    );
+
+    assert.equal(result.accepted, false);
+    assert.equal(result.retryable, false);
+    assert.equal(result.statusCode, 409);
+    assert.equal(result.body.error, "card_in_use");
   });
 });
 
-describe("idempotency keys", () => {
+describe("idempotency keys and labels", () => {
   it("keeps one key per business event", () => {
     assert.equal(visitorAddedKey("link-1"), "visitor-added:link-1");
     assert.equal(checkInKey("visit-1"), "check-in:visit-1");
     assert.notEqual(checkInKey("visit-1"), "check-out:visit-1");
+  });
+
+  it("labels simulated and live success differently", () => {
+    assert.equal(outboundStatusLabel("SUCCEEDED", "SIMULATED"), "Simulated success");
+    assert.equal(outboundStatusLabel("SUCCEEDED", "LIVE"), "Live success");
+    assert.equal(outboundStatusLabel("PENDING", "LIVE", true), "Retrying");
+  });
+
+  it("requires an Odoo visitor id for dependent writes", () => {
+    assert.equal(eventNeedsOdooVisitorId("VISITOR_ADDED"), false);
+    assert.equal(eventNeedsOdooVisitorId("CHECK_IN"), true);
+    assert.equal(eventNeedsOdooVisitorId("CARD_RETURNED"), true);
   });
 });

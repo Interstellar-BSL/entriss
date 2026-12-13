@@ -23,6 +23,10 @@ export type OdooAccessCardDto = {
 };
 
 export type OdooVisitorDto = {
+  /** Odoo visitor id (API v2.0). Null only when an older payload omitted it. */
+  id: string | null;
+  /** Vendor external reference, if provided. */
+  externalRef: string | null;
   name: string | null;
   designation: string | null;
   company: string | null;
@@ -36,6 +40,8 @@ export type OdooVisitorDto = {
   checkedIn: string | null;
   checkedOut: string | null;
   accessCard: OdooAccessCardDto | null;
+  /** When this visitor last changed in Odoo (UTC ISO). */
+  updatedAt: string | null;
 };
 
 export type OdooAccessRequestDto = {
@@ -63,6 +69,8 @@ export type OdooAccessRequestDto = {
   fromPortal: boolean | null;
   approvedBy: OdooLinkDto | null;
   approvedDate: string | null;
+  /** When the request or a visitor on it last changed (UTC ISO). API v2.0. */
+  updatedAt: string | null;
   areasAccessed: string[];
   visitors: OdooVisitorDto[];
 };

@@ -126,11 +126,9 @@ test("marks an open approved visit ready and a checked-in visit separately", () 
   );
 });
 
-test("keeps later journey steps pending and fingerprint unenrolled", () => {
+test("advances fingerprint and check-in journey steps without claiming enrollment", () => {
   assert.deepEqual(kioskJourneyStates("identify"), [
     "current",
-    "pending",
-    "pending",
     "pending",
     "pending",
     "pending",
@@ -140,14 +138,14 @@ test("keeps later journey steps pending and fingerprint unenrolled", () => {
     "current",
     "pending",
     "pending",
-    "pending",
-    "pending",
   ]);
-  assert.equal(kioskJourneyStates("validate", "validate")[2], "blocked");
-  assert.equal(kioskJourneyStates("validate", "validate")[3], "pending");
-  assert.equal(kioskJourneyStates("checkin")[4], "pending");
-  assert.equal(kioskJourneyStates("success")[4], "pending");
-  assert.equal(kioskJourneyStates("success")[5], "completed");
+  assert.equal(kioskJourneyStates("validate", "validate")[1], "blocked");
+  assert.equal(kioskJourneyStates("validate", "validate")[2], "pending");
+  assert.equal(kioskJourneyStates("fingerprint")[2], "current");
+  assert.equal(kioskJourneyStates("checkin")[2], "completed");
+  assert.equal(kioskJourneyStates("checkin")[3], "current");
+  assert.equal(kioskJourneyStates("success")[2], "completed");
+  assert.equal(kioskJourneyStates("success")[3], "completed");
 });
 
 test("does not invent a device count", () => {

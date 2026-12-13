@@ -17,3 +17,17 @@ export function storedImageUrl(value: unknown): string | null {
   }
   return null;
 }
+
+/** Resolve a displayable visitor photo without mutating storage. */
+export function resolveVisitorPhotoUrl(input: {
+  visitorPhotoUrl?: string | null;
+  draftPhotoDataUrl?: unknown;
+  capturePhotoUrl?: unknown;
+}): string | null {
+  return (
+    storedImageUrl(input.visitorPhotoUrl) ??
+    storedImageUrl(input.capturePhotoUrl) ??
+    storedImageUrl(input.draftPhotoDataUrl) ??
+    null
+  );
+}

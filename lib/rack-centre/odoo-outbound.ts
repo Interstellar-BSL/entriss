@@ -3,18 +3,30 @@ export const OUTBOUND_MAX_ATTEMPTS = 3;
 /** Delays after attempt 1 and attempt 2. The third failure is final. */
 export const OUTBOUND_RETRY_DELAYS_MS = [30_000, 120_000] as const;
 
-export const LIVE_OUTBOUND_MESSAGE =
-  "The Rack Centre Odoo API accepts GET /api/access_request/approved only. This update was not sent.";
+/** Soft wait when a dependent visitor id is not yet confirmed. Does not burn attempts. */
+export const OUTBOUND_DEPENDENCY_DELAY_MS = 30_000;
+
+export const WRITE_TOKEN_MISSING_MESSAGE =
+  "ODOO_WRITE_TOKEN is not configured. Live outbound writes require a dedicated write token.";
 
 export type OutboundMode = "SIMULATED" | "LIVE";
-export type OutboundEventType = "VISITOR_ADDED" | "CHECK_IN" | "CHECK_OUT";
+export type OutboundEventType =
+  | "VISITOR_ADDED"
+  | "VISITOR_UPDATED"
+  | "CHECK_IN"
+  | "CHECK_OUT"
+  | "CARD_ISSUED"
+  | "CARD_RETURNED";
 export type OutboundStatus = "PENDING" | "SUCCEEDED" | "FAILED";
 
 export interface OutboundDeliveryResult {
   accepted: boolean;
   retryable: boolean;
+  /** When true, delivery was deferred waiting on a dependency — do not increment attemptCount. */
+  deferred?: boolean;
   statusCode: number;
   body: Record<string, unknown>;
+  acknowledgment?: Record<string, unknown> | null;
 }
 
 export interface OutboundAttemptState {
@@ -28,12 +40,24 @@ export function visitorAddedKey(requestVisitorId: string) {
   return `visitor-added:${requestVisitorId}`;
 }
 
+export function visitorUpdatedKey(requestVisitorId: string, fieldHash: string) {
+  return `visitor-updated:${requestVisitorId}:${fieldHash}`;
+}
+
 export function checkInKey(visitId: string) {
   return `check-in:${visitId}`;
 }
 
 export function checkOutKey(visitId: string) {
   return `check-out:${visitId}`;
+}
+
+export function cardIssuedKey(visitId: string, cardNumber: string) {
+  return `card-issued:${visitId}:${cardNumber}`;
+}
+
+export function cardReturnedKey(visitId: string) {
+  return `card-returned:${visitId}`;
 }
 
 export function parseOutboundMode(value: unknown): OutboundMode | null {
@@ -72,18 +96,31 @@ export function applyDeliveryResult(input: {
   retryable: boolean;
   attemptCount: number;
   now: Date;
+  deferred?: boolean;
 }): {
   status: OutboundStatus;
   retryable: boolean;
   nextAttemptAt: Date | null;
   succeededAt: Date | null;
+  attemptCount: number;
 } {
+  if (input.deferred) {
+    return {
+      status: "PENDING",
+      retryable: true,
+      nextAttemptAt: new Date(input.now.getTime() + OUTBOUND_DEPENDENCY_DELAY_MS),
+      succeededAt: null,
+      attemptCount: input.attemptCount,
+    };
+  }
+
   if (input.accepted) {
     return {
       status: "SUCCEEDED",
       retryable: false,
       nextAttemptAt: null,
       succeededAt: input.now,
+      attemptCount: input.attemptCount,
     };
   }
 
@@ -94,6 +131,7 @@ export function applyDeliveryResult(input: {
       retryable: false,
       nextAttemptAt: null,
       succeededAt: null,
+      attemptCount: input.attemptCount,
     };
   }
 
@@ -103,6 +141,7 @@ export function applyDeliveryResult(input: {
     retryable: true,
     nextAttemptAt: new Date(input.now.getTime() + delay),
     succeededAt: null,
+    attemptCount: input.attemptCount,
   };
 }
 
@@ -110,10 +149,16 @@ export function outboundEventLabel(eventType: OutboundEventType) {
   switch (eventType) {
     case "VISITOR_ADDED":
       return "Visitor added";
+    case "VISITOR_UPDATED":
+      return "Visitor updated";
     case "CHECK_IN":
       return "Check-in";
     case "CHECK_OUT":
       return "Check-out";
+    case "CARD_ISSUED":
+      return "Card issued";
+    case "CARD_RETURNED":
+      return "Card returned";
     default: {
       const unreachable: never = eventType;
       return unreachable;
@@ -121,10 +166,13 @@ export function outboundEventLabel(eventType: OutboundEventType) {
   }
 }
 
-export function outboundStatusLabel(status: OutboundStatus) {
+export function outboundStatusLabel(status: OutboundStatus, mode?: OutboundMode, retrying?: boolean) {
+  if (retrying && status === "PENDING") {
+    return "Retrying";
+  }
   switch (status) {
     case "SUCCEEDED":
-      return "Success";
+      return mode === "SIMULATED" ? "Simulated success" : "Live success";
     case "FAILED":
       return "Failed";
     case "PENDING":
@@ -134,4 +182,14 @@ export function outboundStatusLabel(status: OutboundStatus) {
       return unreachable;
     }
   }
+}
+
+export function eventNeedsOdooVisitorId(eventType: OutboundEventType): boolean {
+  return (
+    eventType === "CHECK_IN" ||
+    eventType === "CHECK_OUT" ||
+    eventType === "CARD_ISSUED" ||
+    eventType === "CARD_RETURNED" ||
+    eventType === "VISITOR_UPDATED"
+  );
 }

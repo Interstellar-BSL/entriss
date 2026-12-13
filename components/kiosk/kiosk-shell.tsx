@@ -4,6 +4,7 @@ import { useSession } from "next-auth/react";
 import { useCallback, useMemo, useState } from "react";
 
 import { useRackCentreVisual } from "@/components/rack-centre/visual";
+import { KioskConnectivityGuard } from "@/components/rack-centre/kiosk/connectivity-guard";
 import { RackCentreFindVisitFlow } from "@/components/rack-centre/kiosk/find-visit-flow";
 import { RackCentreQrScanFlow } from "@/components/rack-centre/kiosk/qr-scan-flow";
 import { KioskBookingFlow } from "@/components/kiosk/kiosk-booking-flow";
@@ -85,6 +86,7 @@ function KioskShellContent() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
+      {rackCentre ? <KioskConnectivityGuard /> : null}
       {screen === "qr" && rackCentre ? (
         <RackCentreQrScanFlow
           qrEnabled={qrCheckInEnabled}

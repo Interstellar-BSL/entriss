@@ -20,6 +20,7 @@ import {
   mapIncompleteScanError,
 } from "@/lib/kiosk/qr-resolve-errors";
 import { resolveQrWithRetry } from "@/lib/kiosk/resolve-qr-with-retry";
+import { ensureHidFingerprintSdkLoaded } from "@/lib/devices/fingerprint/browser/hid-fingerprint-client";
 import { kioskJourneyStates } from "@/lib/rack-centre/kiosk-find-visit";
 import {
   canCheckOutVisit,
@@ -59,6 +60,12 @@ export function RackCentreQrScanFlow({
     const timer = window.setTimeout(() => setScannerReady(true), 120);
     return () => window.clearTimeout(timer);
   }, [scannerKey]);
+
+  useEffect(() => {
+    void ensureHidFingerprintSdkLoaded().catch(() => {
+      // Warm HID WebSDK while the kiosk is idle; capture step reports failures.
+    });
+  }, []);
 
   const resetToScan = useCallback(() => {
     resolvingRef.current = false;
