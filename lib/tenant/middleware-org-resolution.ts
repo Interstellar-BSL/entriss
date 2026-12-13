@@ -8,6 +8,14 @@ import {
 
 export const PUBLIC_API_PREFIXES = ["/api/auth"] as const;
 
+/** Cron worker path. Session JWT is not used; Bearer cron secret is required. */
+export const ODOO_RESILIENCE_CRON_PATH = "/api/v1/internal/odoo/resilience";
+
+export function isOdooResilienceCronPath(pathname: string): boolean {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return path === ODOO_RESILIENCE_CRON_PATH;
+}
+
 export const ORG_CONTEXT_EXEMPT_API_PREFIXES = [
   "/api/v1/invites/",
 ] as const;

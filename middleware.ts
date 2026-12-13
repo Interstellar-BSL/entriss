@@ -6,8 +6,10 @@ import {
   isPlatformAdmin,
   isPlatformAdminPath,
 } from "@/lib/platform/access";
+import { authorizeResilienceCron } from "@/lib/integrations/internal-cron-auth";
 import {
   claimsFromJwtToken,
+  isOdooResilienceCronPath,
   isOnboardingPath,
   isPublicApiPath,
   isPublicUiPath,
@@ -20,6 +22,26 @@ import {
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (isOdooResilienceCronPath(pathname)) {
+    const cronAuth = authorizeResilienceCron(request);
+    if (!cronAuth.authorized) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "UNAUTHORIZED",
+            message:
+              cronAuth.reason === "missing_cron_secret"
+                ? "Odoo resilience cron secret is not configured for this environment."
+                : "Invalid Odoo resilience credentials",
+          },
+        },
+        { status: 401 },
+      );
+    }
+    return NextResponse.next();
+  }
 
   if (isPublicApiPath(pathname, request.method)) {
     return NextResponse.next();
