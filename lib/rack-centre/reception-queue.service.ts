@@ -10,8 +10,8 @@ import { createFingerprintAdapter, isFingerprintProviderSupported } from "@/lib/
 import { probeWindowsDevices } from "@/lib/devices/windows-probe";
 import { prisma } from "@/lib/db/client";
 import { evaluateAccessWindow } from "@/lib/rack-centre/access-window";
-import { readStoredAccessRequestSnapshot } from "@/lib/rack-centre/access-request-snapshot";
 import { hseAllowsCheckIn, type HseStoredStatus } from "@/lib/rack-centre/hse";
+import { visitorPhotoUrlsById } from "@/lib/rack-centre/visitor-photo-hydrate";
 import { identityStatusLabel } from "@/lib/rack-centre/identity";
 import { parseCalendarDay } from "@/lib/rack-centre/lagos-calendar-day";
 import {
@@ -43,7 +43,6 @@ import {
   type ReceptionQueueCard,
   type ReceptionQueueFilters,
 } from "@/lib/rack-centre/reception-queue";
-import { storedImageUrl } from "@/lib/rack-centre/visit-detail-presentation";
 import { hseBadge, hseCompliance, identityCompliance } from "@/lib/rack-centre/visitor-compliance";
 import type { FingerprintCaptureEventRecord } from "@/lib/devices/fingerprint-capture-store";
 import type { BioStarAccessStatus, BioStarLinkRecord } from "@/lib/integrations/biostar/biostar-dto";
@@ -127,7 +126,6 @@ const visitSelect = {
       firstName: true,
       lastName: true,
       company: true,
-      photoUrl: true,
     },
   },
   branch: { select: { name: true } },
@@ -137,7 +135,6 @@ const visitSelect = {
       reference: true,
       odooId: true,
       locationCode: true,
-      rawSnapshot: true,
     },
   },
 } satisfies Prisma.VisitSelect;
@@ -275,9 +272,7 @@ function presentVisit(
       : null,
   };
   const request = visit.odooAccessRequest;
-  const snapshot = readStoredAccessRequestSnapshot(request?.rawSnapshot);
   const location = locationLabel(visit.branch.name, request?.locationCode ?? null);
-  const areas = snapshot?.areasAccessed ?? [];
   const arrival = arrivalStatusLabel(record, input.now);
   const decision = confirmProcessingDecision(record);
   const awaitingNow = isAwaitingProcessing(record, input.now);
@@ -288,9 +283,10 @@ function presentVisit(
     name: `${visit.visitor.firstName} ${visit.visitor.lastName}`.trim(),
     company: visit.visitor.company?.trim() ?? "",
     reference: request?.reference?.trim() || request?.odooId || "",
-    photoUrl: storedImageUrl(visit.visitor.photoUrl),
+    photoUrl: null,
     location,
-    destination: areas.length > 0 ? areas.join(" · ") : location,
+    // Destination uses location on list cards — rawSnapshot (large Odoo JSON) is not loaded here.
+    destination: location,
     accessWindow: formatReceptionWindow(visit.windowStart ?? visit.scheduledAt, visit.windowEnd, input.now),
     arrivalLabel: arrival.label,
     arrivalTone: arrival.tone,
@@ -488,10 +484,27 @@ export async function listReceptionQueue(ctx: TenantContext, query: ReceptionQue
     },
     locations,
     ...buildPaginatedResult(
-      viewRows.slice(query.offset, query.offset + query.limit).map(publishCard),
+      await hydrateReceptionPagePhotos(
+        ctx.organizationId,
+        viewRows.slice(query.offset, query.offset + query.limit).map(publishCard),
+      ),
       viewRows.length,
       query.limit,
       query.offset,
     ),
   };
+}
+
+async function hydrateReceptionPagePhotos(
+  organizationId: string,
+  cards: ReceptionQueueCard[],
+): Promise<ReceptionQueueCard[]> {
+  const photos = await visitorPhotoUrlsById(
+    organizationId,
+    cards.map((card) => card.visitorId),
+  );
+  return cards.map((card) => ({
+    ...card,
+    photoUrl: photos.get(card.visitorId) ?? null,
+  }));
 }

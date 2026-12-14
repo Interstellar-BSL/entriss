@@ -262,7 +262,8 @@ async function readTrend(
   if (!start || !end) {
     return { points: [], note: "The activity trend is unavailable.", includeAccessRequests };
   }
-  const [requests, visits] = await Promise.all([
+  // Timestamp-only selects; initial dashboard uses 7 days to bound Neon transfer.
+  const [requests, checkIns, checkOuts] = await Promise.all([
     includeAccessRequests
       ? prisma.odooAccessRequest.findMany({
           where: {
@@ -273,17 +274,24 @@ async function readTrend(
             ],
           },
           select: { windowStart: true, createdAt: true },
+          take: 5_000,
         })
       : Promise.resolve([]),
     prisma.visit.findMany({
       where: {
         organizationId,
-        OR: [
-          { checkedInAt: { gte: start, lt: end } },
-          { checkedOutAt: { gte: start, lt: end } },
-        ],
+        checkedInAt: { gte: start, lt: end },
       },
-      select: { checkedInAt: true, checkedOutAt: true },
+      select: { checkedInAt: true },
+      take: 5_000,
+    }),
+    prisma.visit.findMany({
+      where: {
+        organizationId,
+        checkedOutAt: { gte: start, lt: end },
+      },
+      select: { checkedOutAt: true },
+      take: 5_000,
     }),
   ]);
   return {
@@ -293,8 +301,8 @@ async function readTrend(
       now,
       dayCount,
       accessRequestAt: requests.map((row) => row.windowStart ?? row.createdAt),
-      checkInAt: visits.flatMap((row) => (row.checkedInAt ? [row.checkedInAt] : [])),
-      checkOutAt: visits.flatMap((row) => (row.checkedOutAt ? [row.checkedOutAt] : [])),
+      checkInAt: checkIns.flatMap((row) => (row.checkedInAt ? [row.checkedInAt] : [])),
+      checkOutAt: checkOuts.flatMap((row) => (row.checkedOutAt ? [row.checkedOutAt] : [])),
     }),
   };
 }
@@ -317,10 +325,19 @@ export async function getCommandCentreData(): Promise<CommandCentreData> {
     };
   }
 
-  const requestsPromise = getCommandCentreAccessRequests(ctx).then(
-    (data) => ({ data, note: null as string | null }),
-    (error: unknown) => ({ data: null, note: sectionNote(error, "Access requests are unavailable.") }),
-  );
+  const canReadRequests = hasPermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ);
+  const requestsPromise = canReadRequests
+    ? getCommandCentreAccessRequests(ctx).then(
+        (data) => ({ data, note: null as string | null }),
+        (error: unknown) => ({
+          data: null,
+          note: sectionNote(error, "Access requests are unavailable."),
+        }),
+      )
+    : Promise.resolve({
+        data: null,
+        note: "Not available for this role.",
+      });
   const onsitePromise = prisma.visit.count({
     where: { organizationId: ctx.organizationId, status: "CHECKED_IN" },
   });
@@ -336,8 +353,9 @@ export async function getCommandCentreData(): Promise<CommandCentreData> {
     (feed) => ({ feed, note: null as string | null }),
     () => ({ feed: [] as CommandCentreFeedItem[], note: "Activity is unavailable." }),
   );
-  const trendPromise = requestsPromise.then((requests) =>
-    readTrend(ctx.organizationId, new Date(), requests.data !== null).catch(() => emptyTrend),
+  // Trend runs in parallel with KPIs (7-day default) — do not wait on request widget.
+  const trendPromise = readTrend(ctx.organizationId, new Date(), canReadRequests, 7).catch(
+    () => emptyTrend,
   );
 
   const [requests, onsite, pendingCheckout, pendingPreCheckIn, feed, trend] = await Promise.all([

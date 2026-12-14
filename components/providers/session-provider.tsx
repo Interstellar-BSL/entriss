@@ -7,5 +7,10 @@ export function AuthSessionProvider({
 }: {
   children: React.ReactNode;
 }) {
-  return <SessionProvider>{children}</SessionProvider>;
+  // Avoid frequent /api/auth/session hits — JWT already embeds permissions for 5 minutes.
+  return (
+    <SessionProvider refetchInterval={5 * 60} refetchOnWindowFocus={false}>
+      {children}
+    </SessionProvider>
+  );
 }

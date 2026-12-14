@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { NotificationDropdown } from "@/components/notifications/notification-dropdown";
@@ -8,6 +8,7 @@ import { Bell } from "lucide-react";
 
 import { BellIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api/client";
 import {
   listNotifications,
   markAllNotificationsRead,
@@ -15,13 +16,15 @@ import {
   type NotificationItem,
 } from "@/lib/api/notifications";
 
-const POLL_INTERVAL_MS = 30_000;
+/** Poll infrequently — each call still hits Neon through tenant resolution. */
+const POLL_INTERVAL_MS = 60_000;
 
 export function NotificationBell({
   appearance = "default",
 }: {
   appearance?: "default" | "rack-centre";
 } = {}) {
+  const { status } = useSession();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -30,24 +33,86 @@ export function NotificationBell({
   const [markingId, setMarkingId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const actionLockRef = useRef(false);
+  const inFlightRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const authBlockedRef = useRef(false);
+  const fingerprintRef = useRef<string>("");
 
   const refresh = useCallback(async () => {
+    if (authBlockedRef.current || status !== "authenticated") {
+      setLoading(false);
+      return;
+    }
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      return;
+    }
+    if (inFlightRef.current) {
+      return;
+    }
+
+    inFlightRef.current = true;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     try {
-      const data = await listNotifications({ limit: 20 });
-      setItems(data.items);
-      setUnreadCount(data.unreadCount);
+      const data = await listNotifications({ limit: 20, signal: controller.signal });
+      if (controller.signal.aborted) {
+        return;
+      }
+      const fingerprint = `${data.unreadCount}:${data.items.map((item) => `${item.id}:${item.readAt ?? ""}`).join("|")}`;
+      if (fingerprint !== fingerprintRef.current) {
+        fingerprintRef.current = fingerprint;
+        setItems(data.items);
+        setUnreadCount(data.unreadCount);
+      }
+    } catch (error) {
+      if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+        return;
+      }
+      if (error instanceof ApiError && error.status === 401) {
+        authBlockedRef.current = true;
+        setItems([]);
+        setUnreadCount(0);
+      }
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
-  }, []);
+  }, [status]);
 
   useEffect(() => {
+    if (status === "unauthenticated") {
+      authBlockedRef.current = true;
+      setItems([]);
+      setUnreadCount(0);
+      setLoading(false);
+      return;
+    }
+    if (status !== "authenticated") {
+      return;
+    }
+
+    authBlockedRef.current = false;
     void refresh();
+
     const timer = window.setInterval(() => {
       void refresh();
     }, POLL_INTERVAL_MS);
-    return () => window.clearInterval(timer);
-  }, [refresh]);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void refresh();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      abortRef.current?.abort();
+    };
+  }, [refresh, status]);
 
   useEffect(() => {
     if (!open) {
@@ -115,6 +180,10 @@ export function NotificationBell({
       setActionBusy(false);
     }
   }, []);
+
+  if (status !== "authenticated") {
+    return null;
+  }
 
   return (
     <div ref={containerRef} className="relative">

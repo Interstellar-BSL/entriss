@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/client";
-import { safeCount, safeFindMany, type ScopedModel } from "@/lib/db/safe-query";
+import { safeCount } from "@/lib/db/safe-query";
 import {
   notificationTypesForCategory,
   resolveNotificationCategory,
@@ -118,6 +118,21 @@ export async function createInAppNotifications(
   return uniqueUserIds;
 }
 
+const reminderProjectionAt = new Map<string, number>();
+const REMINDER_PROJECTION_COOLDOWN_MS = 5 * 60_000;
+
+function maybeProjectApprovalReminders(ctx: TenantContext) {
+  const key = `${ctx.organizationId}:${ctx.userId}`;
+  const last = reminderProjectionAt.get(key) ?? 0;
+  if (Date.now() - last < REMINDER_PROJECTION_COOLDOWN_MS) {
+    return;
+  }
+  reminderProjectionAt.set(key, Date.now());
+  void projectApprovalReminderNotifications(ctx).catch((error) => {
+    console.error("[notifications] approval reminder projection failed", error);
+  });
+}
+
 export async function listInAppNotifications(
   ctx: TenantContext,
   options?: {
@@ -126,39 +141,34 @@ export async function listInAppNotifications(
     category?: NotificationCategory;
   },
 ) {
-  void projectApprovalReminderNotifications(ctx).catch((error) => {
-    console.error("[notifications] approval reminder projection failed", error);
-  });
+  // Do not run reminder projection on every 60s poll — it scans pending visits.
+  maybeProjectApprovalReminders(ctx);
 
   const limit = Math.min(options?.limit ?? 50, 100);
   const types = options?.category
     ? notificationTypesForCategory(options.category)
     : undefined;
 
-  const rows = await safeFindMany(
-    ctx,
-    prisma.appNotification as unknown as ScopedModel<{
-      id: string;
-      type: string;
-      title: string;
-      body: string;
-      resourceType: string | null;
-      resourceId: string | null;
-      readAt: Date | null;
-      createdAt: Date;
-    }>,
-    "appNotification",
-    {
-      where: {
-        organizationId: ctx.organizationId,
-        userId: ctx.userId,
-        ...(options?.unreadOnly ? { readAt: null } : {}),
-        ...(types ? { type: { in: types } } : {}),
-      },
-      orderBy: { createdAt: "desc" },
-      take: limit,
+  const rows = await prisma.appNotification.findMany({
+    where: {
+      organizationId: ctx.organizationId,
+      userId: ctx.userId,
+      ...(options?.unreadOnly ? { readAt: null } : {}),
+      ...(types ? { type: { in: types } } : {}),
     },
-  );
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    select: {
+      id: true,
+      type: true,
+      title: true,
+      body: true,
+      resourceType: true,
+      resourceId: true,
+      readAt: true,
+      createdAt: true,
+    },
+  });
 
   return rows.map(mapRowToListItem);
 }

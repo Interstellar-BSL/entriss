@@ -46,25 +46,34 @@ export async function getOrganizationSettings(ctx: TenantContext) {
   requirePermission(ctx, PERMISSIONS.VISITOR_READ);
 
   try {
-    await ensureOrganizationSettings(ctx);
-  } catch (err) {
-    if (!isSchemaDriftError(err)) {
-      throw err;
-    }
-  }
-
-  try {
-    const [settings, config] = await Promise.all([
-      prisma.organizationSettings.findUnique({
-        where: { organizationId: ctx.organizationId },
-      }),
+    const [config, rackCentre] = await Promise.all([
       resolveOrganizationConfig(ctx),
+      isRackCentrePocEnabled(ctx.organizationId),
     ]);
 
-    const rackCentre = await isRackCentrePocEnabled(ctx.organizationId);
+    const settings = await prisma.organizationSettings.findUnique({
+      where: { organizationId: ctx.organizationId },
+    });
+
     if (!settings) {
+      try {
+        await ensureOrganizationSettings(ctx);
+      } catch (err) {
+        if (!isSchemaDriftError(err)) {
+          throw err;
+        }
+      }
+      const created = await prisma.organizationSettings.findUnique({
+        where: { organizationId: ctx.organizationId },
+      });
+      if (!created) {
+        return presentOrganizationSettings(
+          buildDefaultOrganizationSettingsPayload(ctx.organizationId),
+          rackCentre,
+        );
+      }
       return presentOrganizationSettings(
-        buildDefaultOrganizationSettingsPayload(ctx.organizationId),
+        buildOrganizationSettingsPayload(created, config),
         rackCentre,
       );
     }

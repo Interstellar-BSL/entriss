@@ -2,6 +2,11 @@ import type { MemberStatus, OrgStatus, SystemRole } from "@prisma/client";
 import { prisma } from "@/lib/db/client";
 import { ALL_PERMISSIONS } from "@/lib/rbac/permissions";
 import { DEFAULT_ORGANIZATION_ID } from "@/lib/tenant/constants";
+import {
+  getCachedOrganizationContext,
+  organizationContextCacheKey,
+  setCachedOrganizationContext,
+} from "@/lib/tenant/context-cache";
 
 export interface ActiveOrganization {
   id: string;
@@ -48,15 +53,7 @@ function isMembershipAccessible(membership: {
 }
 
 async function loadAllPermissionSlugs(): Promise<string[]> {
-  const permissions = await prisma.permission.findMany({
-    select: { slug: true },
-    orderBy: { slug: "asc" },
-  });
-
-  if (permissions.length > 0) {
-    return permissions.map((permission) => permission.slug);
-  }
-
+  // Owners receive the full static catalog — avoid a Neon round-trip on every session.
   return [...ALL_PERMISSIONS];
 }
 
@@ -114,6 +111,21 @@ export async function userCanAccessOrganization(
  * Loads tenant-scoped role and permissions for the user's organization.
  */
 export async function loadOrganizationContext(
+  userId: string,
+  systemRole: SystemRole | null,
+): Promise<OrganizationContext> {
+  const cacheKey = organizationContextCacheKey(userId, systemRole);
+  const cached = getCachedOrganizationContext<OrganizationContext>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const loaded = await loadOrganizationContextUncached(userId, systemRole);
+  setCachedOrganizationContext(cacheKey, loaded);
+  return loaded;
+}
+
+async function loadOrganizationContextUncached(
   userId: string,
   systemRole: SystemRole | null,
 ): Promise<OrganizationContext> {

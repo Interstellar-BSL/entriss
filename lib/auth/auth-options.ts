@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import type { OrgStatus, SystemRole } from "@prisma/client";
 import { prisma } from "@/lib/db/client";
+import { invalidateOrganizationContextCache } from "@/lib/tenant/context-cache";
 import {
   isOrganizationApproved,
   loadOrganizationContext,
@@ -19,6 +20,9 @@ import {
   recordFailedLogin,
 } from "./rate-limit";
 
+/** Refresh embedded permissions from Neon at most every 5 minutes. */
+const PERMISSIONS_REFRESH_MS = 5 * 60_000;
+
 const credentialsSchema = z.object({
   email: z.email().transform((value) => value.toLowerCase().trim()),
   password: z.string().min(1, "Password is required"),
@@ -32,6 +36,11 @@ export interface AuthenticatedUser {
   organizationId: string | null;
   role: string | null;
   organizationStatus: OrgStatus | null;
+  permissions: string[];
+  organizationName: string | null;
+  organizationSlug: string | null;
+  memberId: string | null;
+  roleId: string | null;
 }
 
 async function loadAuthenticatedUser(
@@ -55,6 +64,7 @@ async function loadAuthenticatedUser(
     return null;
   }
 
+  invalidateOrganizationContextCache(user.id);
   const organizationContext = await loadOrganizationContext(
     user.id,
     user.systemRole,
@@ -68,20 +78,46 @@ async function loadAuthenticatedUser(
     organizationId: organizationContext.organizationId,
     role: organizationContext.role,
     organizationStatus: organizationContext.organizationStatus,
+    permissions: organizationContext.permissions,
+    organizationName: organizationContext.organization?.name ?? null,
+    organizationSlug: organizationContext.organization?.slug ?? null,
+    memberId: organizationContext.memberId,
+    roleId: organizationContext.roleId,
   };
 }
 
-function applyOrganizationContextToToken(
+function embedOrganizationOnToken(
   token: JWT,
   context: {
     organizationId: string | null;
     role: string | null;
     organizationStatus: OrgStatus | null;
+    permissions?: string[];
+    organizationName?: string | null;
+    organizationSlug?: string | null;
+    memberId?: string | null;
+    roleId?: string | null;
   },
 ): JWT {
   token.organizationId = context.organizationId;
   token.role = context.role;
   token.organizationStatus = context.organizationStatus;
+  if (context.permissions) {
+    token.permissions = context.permissions;
+  }
+  if (context.organizationName !== undefined) {
+    token.organizationName = context.organizationName;
+  }
+  if (context.organizationSlug !== undefined) {
+    token.organizationSlug = context.organizationSlug;
+  }
+  if (context.memberId !== undefined) {
+    token.memberId = context.memberId;
+  }
+  if (context.roleId !== undefined) {
+    token.roleId = context.roleId;
+  }
+  token.permissionsRefreshedAt = Date.now();
   return token;
 }
 
@@ -193,6 +229,11 @@ export const authOptions: NextAuthOptions = {
           organizationId: authenticatedUser.organizationId,
           role: authenticatedUser.role,
           organizationStatus: authenticatedUser.organizationStatus,
+          permissions: authenticatedUser.permissions,
+          organizationName: authenticatedUser.organizationName,
+          organizationSlug: authenticatedUser.organizationSlug,
+          memberId: authenticatedUser.memberId,
+          roleId: authenticatedUser.roleId,
         };
       },
     }),
@@ -205,13 +246,24 @@ export const authOptions: NextAuthOptions = {
         token.email = authUser.email;
         token.name = authUser.name;
         token.systemRole = authUser.systemRole;
-        token.organizationId = authUser.organizationId;
-        token.role = authUser.role;
-        token.organizationStatus = authUser.organizationStatus;
-        return token;
+        return embedOrganizationOnToken(token, {
+          organizationId: authUser.organizationId,
+          role: authUser.role,
+          organizationStatus: authUser.organizationStatus,
+          permissions: authUser.permissions,
+          organizationName: authUser.organizationName,
+          organizationSlug: authUser.organizationSlug,
+          memberId: authUser.memberId,
+          roleId: authUser.roleId,
+        });
       }
 
-      if (trigger === "update" && token.userId) {
+      const shouldRefresh =
+        trigger === "update" ||
+        !token.permissionsRefreshedAt ||
+        Date.now() - token.permissionsRefreshedAt > PERMISSIONS_REFRESH_MS;
+
+      if (shouldRefresh && token.userId) {
         const dbUser = await prisma.user.findFirst({
           where: {
             id: token.userId,
@@ -228,51 +280,42 @@ export const authOptions: NextAuthOptions = {
           return token;
         }
 
+        token.systemRole = dbUser.systemRole;
+        invalidateOrganizationContextCache(dbUser.id);
         const organizationContext = await loadOrganizationContext(
           dbUser.id,
           dbUser.systemRole,
         );
 
-        return applyOrganizationContextToToken(token, {
+        return embedOrganizationOnToken(token, {
           organizationId: organizationContext.organizationId,
           role: organizationContext.role,
           organizationStatus: organizationContext.organizationStatus,
+          permissions: organizationContext.permissions,
+          organizationName: organizationContext.organization?.name ?? null,
+          organizationSlug: organizationContext.organization?.slug ?? null,
+          memberId: organizationContext.memberId,
+          roleId: organizationContext.roleId,
         });
       }
 
       return token;
     },
     async session({ session, token }) {
-      const user = {
+      session.user = {
         id: token.userId,
         email: token.email,
         name: token.name ?? null,
         organizationId: token.organizationId ?? null,
         role: token.role ?? null,
         organizationStatus: token.organizationStatus ?? null,
-        permissions: [] as string[],
-        organizationName: null as string | null,
-        memberId: null as string | null,
+        systemRole: token.systemRole ?? null,
+        permissions: token.permissions ?? [],
+        organizationName: token.organizationName ?? null,
+        organizationSlug: token.organizationSlug ?? null,
+        memberId: token.memberId ?? null,
+        roleId: token.roleId ?? null,
       };
-
-      if (
-        token.userId &&
-        token.organizationId &&
-        token.organizationStatus === "APPROVED"
-      ) {
-        const organizationContext = await loadOrganizationContext(
-          token.userId,
-          token.systemRole ?? null,
-        );
-
-        if (organizationContext.organizationId === token.organizationId) {
-          user.permissions = organizationContext.permissions;
-          user.organizationName = organizationContext.organization?.name ?? null;
-          user.memberId = organizationContext.memberId;
-        }
-      }
-
-      session.user = user;
 
       return session;
     },

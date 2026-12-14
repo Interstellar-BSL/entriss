@@ -23,8 +23,12 @@ import type { z } from "zod";
 
 import { assertRackCentreEnabled } from "@/lib/services/access-request.service";
 import { ServiceError } from "@/lib/services/errors";
+import { visitorPhotoUrlsById } from "@/lib/rack-centre/visitor-photo-hydrate";
 
 export type VisitorDirectoryQuery = z.infer<typeof visitorDirectoryQuerySchema>;
+
+/** Soft ceiling so unbounded directory scans cannot pull the full visitor table forever. */
+export const DIRECTORY_VISITOR_SCAN_CAP = 5_000;
 
 export type DirectoryVisitor = {
   id: string;
@@ -64,17 +68,21 @@ export async function listVisitorDirectory(
   ctx: TenantContext,
   query: VisitorDirectoryQuery,
 ): Promise<PaginatedResult<DirectoryVisitor>> {
-  const rows = await loadDirectoryRows(ctx, query);
+  const rows = await loadDirectoryRows(ctx, query, { includePhotos: true, pageLimit: query.limit, pageOffset: query.offset });
   const page = rows.slice(query.offset, query.offset + query.limit);
   return buildPaginatedResult(page, rows.length, query.limit, query.offset);
 }
 
 /** Same filtered rows as the directory, for the CSV download. */
 export async function exportVisitorDirectoryCsv(ctx: TenantContext, query: VisitorDirectoryQuery) {
-  return visitorsToCsv(await loadDirectoryRows(ctx, query));
+  return visitorsToCsv(await loadDirectoryRows(ctx, query, { includePhotos: false }));
 }
 
-async function loadDirectoryRows(ctx: TenantContext, query: VisitorDirectoryQuery) {
+async function loadDirectoryRows(
+  ctx: TenantContext,
+  query: VisitorDirectoryQuery,
+  options?: { includePhotos?: boolean; pageLimit?: number; pageOffset?: number },
+) {
   requirePermission(ctx, PERMISSIONS.VISITOR_READ);
   await assertRackCentreEnabled(ctx);
 
@@ -82,6 +90,7 @@ async function loadDirectoryRows(ctx: TenantContext, query: VisitorDirectoryQuer
     throw new ServiceError("VALIDATION_ERROR", DATE_RANGE_ERROR);
   }
 
+  // Omit photoUrl/notes from the scan — Base64 photos dominate Neon egress.
   const visitors = await prisma.visitor.findMany({
     where: {
       organizationId: ctx.organizationId,
@@ -103,8 +112,6 @@ async function loadDirectoryRows(ctx: TenantContext, query: VisitorDirectoryQuer
       email: true,
       phone: true,
       company: true,
-      photoUrl: true,
-      notes: true,
       isActive: true,
       createdAt: true,
       updatedAt: true,
@@ -113,6 +120,8 @@ async function loadDirectoryRows(ctx: TenantContext, query: VisitorDirectoryQuer
         take: 1,
       },
     },
+    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+    take: DIRECTORY_VISITOR_SCAN_CAP,
   });
 
   if (visitors.length === 0) {
@@ -212,7 +221,7 @@ async function loadDirectoryRows(ctx: TenantContext, query: VisitorDirectoryQuer
       ),
     );
 
-  return rows.map((row) => ({
+  const mapped: DirectoryVisitor[] = rows.map((row) => ({
     id: row.visitor.id,
     organizationId: row.visitor.organizationId,
     firstName: row.visitor.firstName,
@@ -220,8 +229,8 @@ async function loadDirectoryRows(ctx: TenantContext, query: VisitorDirectoryQuer
     email: row.visitor.email,
     phone: row.visitor.phone,
     company: row.visitor.company,
-    photoUrl: row.visitor.photoUrl,
-    notes: row.visitor.notes,
+    photoUrl: null,
+    notes: null,
     isActive: row.visitor.isActive,
     createdAt: row.visitor.createdAt.toISOString(),
     updatedAt: row.visitor.updatedAt.toISOString(),
@@ -230,6 +239,21 @@ async function loadDirectoryRows(ctx: TenantContext, query: VisitorDirectoryQuer
     lastVisit: formatDirectoryLastVisit(row.summary, now),
     visitCount: row.summary.count,
   }));
+
+  if (!options?.includePhotos) {
+    return mapped;
+  }
+
+  const offset = options.pageOffset ?? 0;
+  const limit = options.pageLimit ?? mapped.length;
+  const pageIds = mapped.slice(offset, offset + limit).map((row) => row.id);
+  const photos = await visitorPhotoUrlsById(ctx.organizationId, pageIds);
+  for (const row of mapped) {
+    if (photos.has(row.id)) {
+      row.photoUrl = photos.get(row.id) ?? null;
+    }
+  }
+  return mapped;
 }
 
 function hseLabel(

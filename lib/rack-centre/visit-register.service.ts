@@ -23,8 +23,12 @@ import type { Prisma, VisitStatus } from "@prisma/client";
 import type { z } from "zod";
 
 import type { visitRegisterQuerySchema } from "@/lib/validations/api";
+import { visitorPhotoUrlsById } from "@/lib/rack-centre/visitor-photo-hydrate";
 
 export type VisitRegisterQuery = z.infer<typeof visitRegisterQuerySchema>;
+
+/** Soft ceiling for register scans without a date window. */
+export const VISIT_REGISTER_SCAN_CAP = 5_000;
 
 const visitSelect = {
   id: true,
@@ -40,12 +44,46 @@ const visitSelect = {
       firstName: true,
       lastName: true,
       company: true,
-      photoUrl: true,
     },
   },
   branch: { select: { name: true } },
   odooAccessRequest: { select: { reference: true, odooId: true, locationCode: true } },
 } satisfies Prisma.VisitSelect;
+
+/** Push date overlap into SQL so Neon does not ship the full visit history. */
+function visitDateRangeWhere(from: Date | null, to: Date | null): Prisma.VisitWhereInput {
+  if (!from && !to) {
+    return {};
+  }
+  const clauses: Prisma.VisitWhereInput[] = [];
+  if (from) {
+    clauses.push({
+      OR: [
+        { windowEnd: { gte: from } },
+        {
+          AND: [
+            { windowEnd: null },
+            {
+              OR: [
+                { windowStart: { gte: from } },
+                { AND: [{ windowStart: null }, { scheduledAt: { gte: from } }] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  }
+  if (to) {
+    clauses.push({
+      OR: [
+        { windowStart: { lte: to } },
+        { AND: [{ windowStart: null }, { scheduledAt: { lte: to } }] },
+      ],
+    });
+  }
+  return clauses.length === 1 ? (clauses[0] ?? {}) : { AND: clauses };
+}
 
 type RegisterVisitRow = Prisma.VisitGetPayload<{ select: typeof visitSelect }>;
 
@@ -69,7 +107,10 @@ function locationLabel(branch: string | null, code: string | null) {
   return place || site || "Location not specified";
 }
 
-function present(row: RegisterVisitRow): VisitExportRow & {
+function present(
+  row: RegisterVisitRow,
+  photoUrl: string | null = null,
+): VisitExportRow & {
   id: string;
   visitorId: string;
   photoUrl: string | null;
@@ -82,7 +123,7 @@ function present(row: RegisterVisitRow): VisitExportRow & {
     visitorId: row.visitor.id,
     firstName: row.visitor.firstName,
     lastName: row.visitor.lastName,
-    photoUrl: storedImageUrl(row.visitor.photoUrl),
+    photoUrl: storedImageUrl(photoUrl),
     visitor: `${row.visitor.firstName} ${row.visitor.lastName}`.trim(),
     reference: request?.reference?.trim() || request?.odooId || "Request not specified",
     company: row.visitor.company?.trim() || "Company not specified",
@@ -104,9 +145,12 @@ async function loadRegisterRows(ctx: TenantContext, query: VisitRegisterQuery) {
     throw new ServiceError("VALIDATION_ERROR", DATE_RANGE_ERROR);
   }
   const search = query.q?.trim();
+  const dateFrom = query.dateFrom ?? null;
+  const dateTo = query.dateTo ?? null;
   const where: Prisma.VisitWhereInput = {
     organizationId: ctx.organizationId,
     odooAccessRequestId: { not: null },
+    ...visitDateRangeWhere(dateFrom, dateTo),
     ...(query.status ? { status: query.status as VisitStatus } : {}),
     ...(query.company
       ? { visitor: { company: { contains: query.company, mode: "insensitive" } } }
@@ -135,9 +179,16 @@ async function loadRegisterRows(ctx: TenantContext, query: VisitRegisterQuery) {
         }
       : {}),
   };
-  const rows = await prisma.visit.findMany({ where, select: visitSelect });
+  const rows = await prisma.visit.findMany({
+    where,
+    select: visitSelect,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: VISIT_REGISTER_SCAN_CAP,
+  });
   const now = new Date();
-  const matched = rows.filter((row) => visitOverlapsRange(categoryInput(row), query.dateFrom ?? null, query.dateTo ?? null));
+  const matched = rows.filter((row) =>
+    visitOverlapsRange(categoryInput(row), dateFrom, dateTo),
+  );
   const grouped = new Map<VisitCategory, RegisterVisitRow[]>();
   for (const category of VISIT_CATEGORIES) {
     grouped.set(category, []);
@@ -168,11 +219,16 @@ export async function listVisitRegister(ctx: TenantContext, query: VisitRegister
     completed: grouped.get("completed")?.length ?? 0,
     expired: grouped.get("expired")?.length ?? 0,
   };
-  const page = selected.slice(query.offset, query.offset + query.limit).map(present);
+  const pageRows = selected.slice(query.offset, query.offset + query.limit);
+  const photos = await visitorPhotoUrlsById(
+    ctx.organizationId,
+    pageRows.map((row) => row.visitor.id),
+  );
+  const page = pageRows.map((row) => present(row, photos.get(row.visitor.id) ?? null));
   return { ...buildPaginatedResult(page, selected.length, query.limit, query.offset), counts };
 }
 
 export async function exportVisitRegisterCsv(ctx: TenantContext, query: VisitRegisterQuery) {
   const { selected } = await loadRegisterRows(ctx, query);
-  return visitsToCsv(selected.map(present));
+  return visitsToCsv(selected.map((row) => present(row, null)));
 }

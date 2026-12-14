@@ -22,8 +22,10 @@ export async function listNotifications(params?: {
   unreadOnly?: boolean;
   limit?: number;
   category?: NotificationCategory;
+  signal?: AbortSignal;
 }) {
   return await apiFetch<NotificationListResponse>("/api/v1/notifications", {
+    signal: params?.signal,
     searchParams: {
       unreadOnly: params?.unreadOnly ? "true" : undefined,
       limit: params?.limit,

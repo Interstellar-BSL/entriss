@@ -1,4 +1,4 @@
-import type { OrgStatus } from "@prisma/client";
+import type { OrgStatus, SystemRole } from "@prisma/client";
 
 import "next-auth";
 import "next-auth/jwt";
@@ -12,10 +12,12 @@ declare module "next-auth" {
       organizationId: string | null;
       role: string | null;
       organizationStatus: OrgStatus | null;
-      /** Loaded from DB on each session read — not stored in JWT. */
+      systemRole?: SystemRole | null;
       permissions?: string[];
       organizationName?: string | null;
+      organizationSlug?: string | null;
       memberId?: string | null;
+      roleId?: string | null;
     };
   }
 
@@ -26,6 +28,12 @@ declare module "next-auth" {
     organizationId: string | null;
     role: string | null;
     organizationStatus: OrgStatus | null;
+    systemRole?: SystemRole | null;
+    permissions?: string[];
+    organizationName?: string | null;
+    organizationSlug?: string | null;
+    memberId?: string | null;
+    roleId?: string | null;
   }
 }
 
@@ -34,9 +42,16 @@ declare module "next-auth/jwt" {
     userId: string;
     email: string;
     name?: string | null;
-    systemRole?: import("@prisma/client").SystemRole | null;
+    systemRole?: SystemRole | null;
     organizationId: string | null;
     role: string | null;
     organizationStatus: OrgStatus | null;
+    permissions?: string[];
+    organizationName?: string | null;
+    organizationSlug?: string | null;
+    memberId?: string | null;
+    roleId?: string | null;
+    /** Epoch ms when permissions were last loaded from the database. */
+    permissionsRefreshedAt?: number;
   }
 }

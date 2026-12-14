@@ -246,6 +246,66 @@ function compareAccessRequestWindows(
   return byEnd !== 0 ? byEnd : right.createdAt.getTime() - left.createdAt.getTime();
 }
 
+/**
+ * Page of request ids in the Command Centre register order without shipping
+ * every matching row to the app (critical for ~2k Neon rows).
+ */
+async function rankedAccessRequestPageIds(
+  where: Prisma.OdooAccessRequestWhereInput,
+  now: Date,
+  offset: number,
+  limit: number,
+): Promise<string[]> {
+  const organizationId =
+    typeof where.organizationId === "string" ? where.organizationId : null;
+  const orgOnly =
+    organizationId &&
+    Object.keys(where).length === 1 &&
+    where.organizationId === organizationId;
+
+  if (orgOnly) {
+    const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT id
+      FROM odoo_access_requests
+      WHERE "organizationId" = ${organizationId}
+      ORDER BY
+        CASE
+          WHEN "windowEnd" IS NOT NULL AND "windowEnd" < ${now} THEN 2
+          WHEN "windowStart" IS NOT NULL AND "windowStart" > ${now} THEN 1
+          ELSE 0
+        END ASC,
+        CASE
+          WHEN ("windowEnd" IS NULL OR "windowEnd" >= ${now})
+           AND ("windowStart" IS NULL OR "windowStart" <= ${now})
+          THEN COALESCE("windowEnd", TIMESTAMPTZ 'infinity')
+        END ASC NULLS LAST,
+        CASE
+          WHEN "windowStart" IS NOT NULL AND "windowStart" > ${now}
+          THEN "windowStart"
+        END ASC NULLS LAST,
+        CASE
+          WHEN "windowEnd" IS NOT NULL AND "windowEnd" < ${now}
+          THEN "windowEnd"
+        END DESC NULLS LAST,
+        "createdAt" DESC
+      LIMIT ${limit} OFFSET ${offset}
+    `;
+    return rows.map((row) => row.id);
+  }
+
+  const ranked = await prisma.odooAccessRequest.findMany({
+    where,
+    select: {
+      id: true,
+      windowStart: true,
+      windowEnd: true,
+      createdAt: true,
+    },
+  });
+  ranked.sort((left, right) => compareAccessRequestWindows(left, right, now));
+  return ranked.slice(offset, offset + limit).map((row) => row.id);
+}
+
 function accessRequestListWhere(
   organizationId: string,
   query: ListAccessRequestsQuery,
@@ -315,31 +375,33 @@ export async function listAccessRequests(
   const now = new Date();
   const where = accessRequestListWhere(ctx.organizationId, query, now);
 
-  const requestInclude = {
-    _count: { select: { requestVisitors: true } },
+  const listSelect = {
+    id: true,
+    odooId: true,
+    reference: true,
+    companyName: true,
+    hostLabel: true,
+    locationCode: true,
+    sourceStatus: true,
+    windowStart: true,
+    windowEnd: true,
+    createdAt: true,
+    updatedAt: true,
     lastSyncRun: { select: syncRunSelect },
+    _count: { select: { requestVisitors: true } },
   } as const;
 
   if (query.eligible !== "open") {
-    const ranked = await prisma.odooAccessRequest.findMany({
-      where,
-      select: {
-        id: true,
-        windowStart: true,
-        windowEnd: true,
-        createdAt: true,
-      },
-    });
-    ranked.sort((left, right) => compareAccessRequestWindows(left, right, now));
-    const pageIds = ranked
-      .slice(query.offset, query.offset + query.limit)
-      .map((row) => row.id);
-    const rows = pageIds.length
-      ? await prisma.odooAccessRequest.findMany({
-          where: { id: { in: pageIds } },
-          include: requestInclude,
-        })
-      : [];
+    const pageIds = await rankedAccessRequestPageIds(where, now, query.offset, query.limit);
+    const [total, rows] = await Promise.all([
+      prisma.odooAccessRequest.count({ where }),
+      pageIds.length
+        ? prisma.odooAccessRequest.findMany({
+            where: { organizationId: ctx.organizationId, id: { in: pageIds } },
+            select: listSelect,
+          })
+        : Promise.resolve([]),
+    ]);
     const order = new Map(pageIds.map((id, index) => [id, index]));
     rows.sort((left, right) => (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0));
     const counts = await visitorCountMap(
@@ -348,7 +410,7 @@ export async function listAccessRequests(
     );
     return buildPaginatedResult(
       rows.map((row) => toSummary({ ...row, ...counts.get(row.id) })),
-      ranked.length,
+      total,
       query.limit,
       query.offset,
     );
@@ -360,7 +422,7 @@ export async function listAccessRequests(
       orderBy: [{ windowEnd: { sort: "asc", nulls: "last" } }],
       skip: query.offset,
       take: query.limit,
-      include: requestInclude,
+      select: listSelect,
     }),
     prisma.odooAccessRequest.count({ where }),
   ]);
@@ -399,6 +461,8 @@ export async function exportAccessRequestsCsv(
       windowEnd: true,
       createdAt: true,
     },
+    orderBy: [{ createdAt: "desc" }],
+    take: 5_000,
   });
   rows.sort((left, right) => compareAccessRequestWindows(left, right, now));
   const counts = await visitorCountMap(
@@ -429,7 +493,7 @@ export async function getCommandCentreAccessRequests(
 ): Promise<{ activeCount: number; latest: AccessRequestSummary[] }> {
   requirePermission(ctx, PERMISSIONS.ACCESS_REQUEST_READ);
   await assertRackCentreEnabled(ctx);
-  await abandonStaleSyncRuns(ctx.organizationId);
+  // Stale sync cleanup is not required for dashboard paint — run after response path elsewhere.
 
   const now = new Date();
   const activeWhere: Prisma.OdooAccessRequestWhereInput = {
@@ -443,9 +507,20 @@ export async function getCommandCentreAccessRequests(
       where: activeWhere,
       orderBy: [{ windowEnd: { sort: "asc", nulls: "last" } }],
       take: 5,
-      include: {
-        _count: { select: { requestVisitors: true } },
+      select: {
+        id: true,
+        odooId: true,
+        reference: true,
+        companyName: true,
+        hostLabel: true,
+        locationCode: true,
+        sourceStatus: true,
+        windowStart: true,
+        windowEnd: true,
+        createdAt: true,
+        updatedAt: true,
         lastSyncRun: { select: syncRunSelect },
+        _count: { select: { requestVisitors: true } },
       },
     }),
   ]);

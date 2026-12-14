@@ -154,6 +154,7 @@ export async function getRackCentreVisitDetail(ctx: TenantContext, visitId: stri
         },
       },
       orderBy: { createdAt: "desc" },
+      take: 8,
       select: { payload: true },
     }),
   ]);

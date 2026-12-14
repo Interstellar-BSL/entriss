@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth";
 import { getToken } from "next-auth/jwt";
 import type { NextRequest } from "next/server";
+import { cache } from "react";
 
 import type { OrgStatus } from "@prisma/client";
 import { validateTenantSession } from "@/lib/auth/validate-tenant-session";
@@ -25,8 +26,11 @@ export interface SessionUser {
   organizationId: string | null;
   role: string | null;
   organizationStatus: OrgStatus | null;
+  systemRole?: import("@prisma/client").SystemRole | null;
   organizationName?: string | null;
+  organizationSlug?: string | null;
   memberId?: string | null;
+  roleId?: string | null;
   permissions?: string[];
 }
 
@@ -51,11 +55,10 @@ export class TenantSessionInvalidError extends Error {
   }
 }
 
-export async function getSession() {
-  return getServerSession(authOptions);
-}
+/** Request-scoped session read for RSC (Command Centre, banners, layouts). */
+export const getSession = cache(async () => getServerSession(authOptions));
 
-export async function getSessionUser(): Promise<SessionUser | null> {
+export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const session = await getSession();
   if (!session?.user?.id || !session.user.email) {
     return null;
@@ -68,11 +71,14 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     organizationId: session.user.organizationId ?? null,
     role: session.user.role ?? null,
     organizationStatus: session.user.organizationStatus ?? null,
+    systemRole: session.user.systemRole ?? null,
     organizationName: session.user.organizationName ?? null,
+    organizationSlug: session.user.organizationSlug ?? null,
     memberId: session.user.memberId ?? null,
+    roleId: session.user.roleId ?? null,
     permissions: session.user.permissions ?? [],
   };
-}
+});
 
 export async function requireSessionUser(): Promise<SessionUser> {
   const user = await getSessionUser();
@@ -89,7 +95,31 @@ async function tenantContextFromSessionUser(
     return null;
   }
 
-  const systemRole = await getSystemRoleForUser(user.id);
+  // Prefer JWT/session-embedded tenant claims — avoids a second Neon org load per API.
+  if (
+    user.permissions &&
+    user.organizationName &&
+    user.organizationSlug &&
+    user.roleId !== undefined
+  ) {
+    return buildTenantContext({
+      userId: user.id,
+      email: user.email,
+      systemRole: user.systemRole ?? (await getSystemRoleForUser(user.id)),
+      organizationId: user.organizationId,
+      organization: {
+        id: user.organizationId,
+        name: user.organizationName,
+        slug: user.organizationSlug,
+      },
+      role: user.role,
+      memberId: user.memberId ?? null,
+      roleId: user.roleId ?? null,
+      permissions: user.permissions,
+    });
+  }
+
+  const systemRole = user.systemRole ?? (await getSystemRoleForUser(user.id));
   const organizationContext = await loadOrganizationContext(user.id, systemRole);
 
   if (
