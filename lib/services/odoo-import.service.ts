@@ -281,12 +281,17 @@ export async function importOdooAccessRequest(
   options?: { syncRunId?: string | null },
 ): Promise<OdooImportResult> {
   await guard(ctx);
-  return prisma.$transaction((tx) =>
-    applyOdooImport(createPrismaOdooImportRepository(tx), {
-      organizationId: ctx.organizationId,
-      draft,
-      syncRunId: options?.syncRunId ?? null,
-    }),
+  return prisma.$transaction(
+    (tx) =>
+      applyOdooImport(createPrismaOdooImportRepository(tx), {
+        organizationId: ctx.organizationId,
+        draft,
+        syncRunId: options?.syncRunId ?? null,
+      }),
+    {
+      maxWait: 5000,
+      timeout: 15000,
+    },
   );
 }
 

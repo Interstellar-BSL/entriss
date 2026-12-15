@@ -10,6 +10,7 @@ import {
   WRITE_TOKEN_MISSING_MESSAGE,
   applyDeliveryResult,
   checkInKey,
+  decideCheckoutDependency,
   decideOutboundDelivery,
   eventNeedsOdooVisitorId,
   outboundStatusLabel,
@@ -271,5 +272,85 @@ describe("idempotency keys and labels", () => {
     assert.equal(eventNeedsOdooVisitorId("VISITOR_ADDED"), false);
     assert.equal(eventNeedsOdooVisitorId("CHECK_IN"), true);
     assert.equal(eventNeedsOdooVisitorId("CARD_RETURNED"), true);
+  });
+});
+
+describe("checkout dependency", () => {
+  it("allows acknowledged live check-in", () => {
+    assert.equal(
+      decideCheckoutDependency([
+        {
+          eventType: "CHECK_IN",
+          status: "SUCCEEDED",
+          mode: "LIVE",
+          acknowledged: true,
+          retryable: false,
+        },
+      ]),
+      "ready",
+    );
+  });
+
+  it("does not accept simulated check-in", () => {
+    assert.equal(
+      decideCheckoutDependency([
+        {
+          eventType: "CHECK_IN",
+          status: "SUCCEEDED",
+          mode: "SIMULATED",
+          acknowledged: true,
+          retryable: false,
+        },
+      ]),
+      "reconcile",
+    );
+  });
+
+  it("defers while live check-in is pending", () => {
+    assert.equal(
+      decideCheckoutDependency([
+        {
+          eventType: "CHECK_IN",
+          status: "PENDING",
+          mode: "LIVE",
+          acknowledged: false,
+          retryable: true,
+        },
+      ]),
+      "defer",
+    );
+  });
+
+  it("holds permanently failed check-in for reconciliation", () => {
+    assert.equal(
+      decideCheckoutDependency([
+        {
+          eventType: "CHECK_IN",
+          status: "FAILED",
+          mode: "LIVE",
+          acknowledged: false,
+          retryable: false,
+        },
+      ]),
+      "reconcile",
+    );
+  });
+
+  it("does not treat card issuance alone as confirmed check-in", () => {    assert.equal(
+      decideCheckoutDependency([
+        {
+          eventType: "CARD_ISSUED",
+          status: "SUCCEEDED",
+          mode: "LIVE",
+          acknowledged: true,
+          retryable: false,
+        },
+      ]),
+      "reconcile",
+    );
+  });
+
+  it("requires reconciliation when no check-in history exists", () => {
+    assert.equal(decideCheckoutDependency([]), "reconcile");
   });
 });

@@ -100,6 +100,7 @@ export async function OdooOperations({ importControl }: { importControl?: ReactN
                   <th>SEEN</th>
                   <th>CREATED</th>
                   <th>UPDATED</th>
+                  <th>DETAILS</th>
                 </tr>
               </thead>
               <tbody>
@@ -126,6 +127,36 @@ export async function OdooOperations({ importControl }: { importControl?: ReactN
                     <td>{run.requestsSeen}</td>
                     <td>{run.requestsCreated}</td>
                     <td>{run.requestsUpdated}</td>
+                    <td>
+  {run.errorSummary ? (
+    <details>
+      <summary
+        style={{
+          cursor: "pointer",
+          color: "#0b3a5b",
+          fontWeight: 600,
+        }}
+      >
+        View details
+      </summary>
+
+      <div
+        style={{
+          marginTop: 8,
+          maxWidth: 360,
+          whiteSpace: "pre-wrap",
+          overflowWrap: "anywhere",
+          fontSize: 12,
+          lineHeight: 1.6,
+        }}
+      >
+        {run.errorSummary}
+      </div>
+    </details>
+  ) : (
+    <span style={{ color: "#64748b" }}>—</span>
+  )}
+</td>
                   </tr>
                 ))}
               </tbody>

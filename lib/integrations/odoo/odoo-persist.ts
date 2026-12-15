@@ -561,6 +561,10 @@ export async function applyOdooImport(
   const incomingCardIds = new Set<string>();
   const storedCards = existing ? await repo.listCards(organizationId, request.id) : [];
 
+  const cardsById = new Map(
+    storedCards.map((card) => [card.odooCardId, card]),
+  );
+
   for (const card of draft.cards) {
     incomingCardIds.add(card.odooCardId);
     const visitorId = partnerToVisitor.get(card.partnerKey);
@@ -568,7 +572,9 @@ export async function applyOdooImport(
       continue;
     }
     const next = cardWrite(organizationId, request.id, visitorId, card);
-    const current = await repo.findCard(organizationId, card.odooCardId);
+    const current =
+  cardsById.get(card.odooCardId) ??
+  await repo.findCard(organizationId, card.odooCardId);
     if (!current) {
       await repo.createCard(next);
       cardsCreated += 1;

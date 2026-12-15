@@ -52,6 +52,44 @@ export function checkOutKey(visitId: string) {
   return `check-out:${visitId}`;
 }
 
+export interface CheckInDependencyEvent {
+  eventType: "CHECK_IN" | "CARD_ISSUED";
+  status: OutboundStatus;
+  mode: OutboundMode;
+  acknowledged: boolean;
+  retryable: boolean;
+}
+
+export type CheckoutDependencyDecision =
+  | "ready"
+  | "defer"
+  | "reconcile";
+
+export function decideCheckoutDependency(
+  events: CheckInDependencyEvent[],
+): CheckoutDependencyDecision {
+  const acknowledged = events.some(
+    (event) =>
+      event.eventType === "CHECK_IN" &&
+      event.mode === "LIVE" &&
+      event.status === "SUCCEEDED" &&
+      event.acknowledged,
+  );
+
+  if (acknowledged) {
+    return "ready";
+  }
+
+  const pending = events.some(
+    (event) =>
+      event.mode === "LIVE" &&
+      event.retryable &&
+      event.status !== "SUCCEEDED",
+  );
+
+  return pending ? "defer" : "reconcile";
+}
+
 export function cardIssuedKey(visitId: string, cardNumber: string) {
   return `card-issued:${visitId}:${cardNumber}`;
 }

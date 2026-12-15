@@ -27,8 +27,9 @@ import {
   cardReturnedKey,
   checkInKey,
   checkOutKey,
-  decideOutboundDelivery,
-  eventNeedsOdooVisitorId,
+decideCheckoutDependency,
+decideOutboundDelivery,
+eventNeedsOdooVisitorId,
   outboundEventLabel,
   outboundStatusLabel,
   parseOutboundMode,
@@ -466,6 +467,74 @@ async function deliverEvent(ctx: TenantContext, eventId: string) {
       }
     }
   }
+
+  // LIVE checkout must wait for a confirmed Odoo check-in.
+// Local Entriss checkout remains independent of Odoo availability.
+if (mode === "LIVE" && eventType === "CHECK_OUT" && event.visitId) {
+  const priorEvents = await prisma.odooOutboundEvent.findMany({
+    where: {
+      organizationId: ctx.organizationId,
+      visitId: event.visitId,
+      eventType: {
+        in: ["CHECK_IN", "CARD_ISSUED"],
+      },
+    },
+    select: {
+      eventType: true,
+      status: true,
+      mode: true,
+      retryable: true,
+      odooAcknowledgment: true,
+    },
+  });
+
+  const dependency = decideCheckoutDependency(
+    priorEvents.map((prior) => ({
+      eventType: prior.eventType as "CHECK_IN" | "CARD_ISSUED",
+      status: prior.status,
+      mode: prior.mode,
+      retryable: prior.retryable,
+      acknowledged: prior.odooAcknowledgment !== null,
+    })),
+  );
+
+  if (dependency === "defer") {
+    const next = applyDeliveryResult({
+      accepted: false,
+      retryable: true,
+      attemptCount: event.attemptCount,
+      now,
+      deferred: true,
+    });
+
+    return prisma.odooOutboundEvent.update({
+      where: { id: event.id },
+      data: {
+        status: next.status,
+        mode,
+        retryable: next.retryable,
+        nextAttemptAt: next.nextAttemptAt,
+        errorSummary: "Waiting for Odoo check-in acknowledgment.",
+        lastAttemptAt: now,
+      },
+    });
+  }
+
+  if (dependency === "reconcile") {
+    return prisma.odooOutboundEvent.update({
+      where: { id: event.id },
+      data: {
+        status: "FAILED",
+        mode,
+        retryable: false,
+        nextAttemptAt: null,
+        errorSummary:
+          "Odoo check-in is not confirmed. Reconciliation is required before checkout delivery.",
+        lastAttemptAt: now,
+      },
+    });
+  }
+}
 
   const fresh = await prisma.odooOutboundEvent.findFirstOrThrow({
     where: { id: event.id },
