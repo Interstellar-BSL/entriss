@@ -7,6 +7,8 @@ import "@/components/rack-centre/kiosk/journey.css";
 
 export const SCAN_STEPS = ["Scan", "Confirm", "Fingerprint", "Check-In"] as const;
 export const FIND_STEPS = ["Find Visit", "Confirm", "Fingerprint", "Check-In"] as const;
+export const CHECKOUT_SCAN_STEPS = ["Scan", "Confirm", "Check-Out"] as const;
+export const CHECKOUT_FIND_STEPS = ["Find Visitor", "Confirm", "Check-Out"] as const;
 
 /** Exact Figma horizontal kiosk progress bar. */
 export function KioskProgress({
@@ -139,6 +141,36 @@ export function CheckInSuccess({
         <div>
           <span>Destination</span>
           <strong>{destination}</strong>
+        </div>
+      </div>
+      <button type="button" className="kiosk-btn primary" onClick={onFinish}>
+        Process next visitor
+      </button>
+    </main>
+  );
+}
+
+export function CheckOutSuccess({
+  firstName,
+  checkOutTime,
+  onFinish,
+}: {
+  firstName: string;
+  checkOutTime: string;
+  onFinish: () => void;
+}) {
+  return (
+    <main className="kiosk-result">
+      <span className="success-orbit large">
+        <RackIcon name="check" size={48} />
+      </span>
+      <div className="eyebrow">Check-out successful</div>
+      <h1>You’re checked out, {firstName}</h1>
+      <p>Thank you for visiting Rack Centre. Please return your visitor badge if issued.</p>
+      <div className="result-card">
+        <div>
+          <span>Check-out time</span>
+          <strong>{checkOutTime}</strong>
         </div>
       </div>
       <button type="button" className="kiosk-btn primary" onClick={onFinish}>

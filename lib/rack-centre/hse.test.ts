@@ -13,7 +13,7 @@ describe("hseDisplayStatus", () => {
         validUntil: new Date("2027-12-10T12:00:00.000Z"),
         now,
       }),
-      "Completed",
+      "Valid",
     );
   });
 
@@ -70,12 +70,14 @@ describe("hseCompletionNotice", () => {
   it("includes the visitor, request, completion time, and expiry", () => {
     const notice = hseCompletionNotice({
       visitorName: "Ada Okonkwo",
+      company: "Entriss POC",
       requestReference: "REQ0001",
       completedAt: "2026-12-11T13:00:00.000Z",
       expiresAt: "2027-12-11T13:00:00.000Z",
     });
     assert.equal(notice.title, "Induction completed");
     assert.match(notice.body, /Ada Okonkwo/);
+    assert.match(notice.body, /Entriss POC/);
     assert.match(notice.body, /REQ0001/);
     assert.match(notice.body, /Completed /);
     assert.match(notice.body, /Expires /);

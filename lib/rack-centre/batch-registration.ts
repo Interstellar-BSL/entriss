@@ -46,9 +46,21 @@ export const addBatchVisitorSchema = z.object({
   identityResolution: z
     .enum([IDENTITY_RESOLUTION.reuseConfirmed, IDENTITY_RESOLUTION.createSeparate])
     .optional(),
+  /**
+   * Explicit LIVE Odoo write for this visitor only.
+   * Requires INTEGRATION_SYNC, ODOO_AUTHORIZED_LIVE_OPS, and a write token.
+   * Does not flip organization outbound mode.
+   */
+  authorizeLiveOdooSync: z.boolean().optional(),
 });
 
 export type AddBatchVisitorInput = z.infer<typeof addBatchVisitorSchema>;
+
+/** Approved Odoo requests only — batch add must not target cancelled / draft rows. */
+export function isApprovedAccessRequest(sourceStatus: string | null | undefined): boolean {
+  const status = sourceStatus?.trim().toLowerCase() ?? "";
+  return status === "approved" || status === "approve";
+}
 
 /** Matches the batch add check: a missing end, or an end that is still ahead. */
 export function isInsideAccessWindow(windowEnd: string | Date | null, now: Date): boolean {

@@ -7,10 +7,10 @@ import { RackCentreScreen } from "@/components/rack-centre/screen";
 import { listHse, type HseList, type HseRecord } from "@/lib/api/hse";
 import { formatDisplayDateTime } from "@/lib/datetime/display";
 
-const STATUSES = ["", "Not started", "In progress", "Completed", "Expired"] as const;
+const STATUSES = ["", "Not started", "In progress", "Valid", "Expired"] as const;
 
 function badgeClass(status: HseRecord["status"]) {
-  if (status === "Completed") {
+  if (status === "Valid") {
     return "badge positive";
   }
   if (status === "Expired") {
@@ -116,6 +116,12 @@ export function HseManagementPage() {
                   : "Site safety induction"}
               </p>
             </div>
+            <a
+              className="outline-btn"
+              href={`/api/v1/hse?format=csv${visitor.trim() ? `&visitor=${encodeURIComponent(visitor.trim())}` : ""}${status ? `&status=${encodeURIComponent(status)}` : ""}${dateFrom ? `&dateFrom=${encodeURIComponent(dateFrom)}` : ""}${dateTo ? `&dateTo=${encodeURIComponent(dateTo)}` : ""}`}
+            >
+              Export CSV
+            </a>
           </div>
           <div className="hse-filters">
             <label className="field">

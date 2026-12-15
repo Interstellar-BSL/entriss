@@ -11,7 +11,7 @@ export function HseCompletionReport() {
 
   useEffect(() => {
     let active = true;
-    void listHse({ status: "Completed" })
+    void listHse({ status: "Valid" })
       .then((result) => {
         if (active) {
           setItems(result.items);

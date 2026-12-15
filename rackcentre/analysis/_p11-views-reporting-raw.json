@@ -1,0 +1,265 @@
+{
+  "generatedAt": "2026-12-14T19:56:56.715Z",
+  "organization": "rack-centre",
+  "rbac": {
+    "securityCanKiosk": true,
+    "securityCanSettings": false,
+    "securityNavHasSettings": false,
+    "hseCanHse": true,
+    "hseCanAudit": true,
+    "hseCanSettings": false
+  },
+  "peopleOnSite": {
+    "total": 1,
+    "sample": [
+      {
+        "visitId": "8ce26a7b-6669-4632-9819-f8c151775d8f",
+        "visitorName": "Dev Leumas",
+        "company": "Rack Centre Ltd",
+        "host": "Rack Centre Owner",
+        "approvedSite": "Lagos",
+        "checkedInAt": "2026-12-13T00:56:03.480Z",
+        "checkedInLabel": "Dec 13, 2026, 1:56 AM",
+        "onsiteDuration": "43h 0m",
+        "reference": "REQ0000058037",
+        "visitStatus": "Checked in"
+      }
+    ]
+  },
+  "preCheckInCompletion": {
+    "generatedAt": "2026-12-14T19:56:45.396Z",
+    "dateFrom": null,
+    "dateTo": null,
+    "denominatorDefinition": "Eligible invited visitors = request visitors with a non-revoked invitation (latest PreCheckIn in range). Cancelled/revoked invitations are excluded. One invitation counted per request visitor.",
+    "eligibleInvited": 8,
+    "completedPreCheckIns": 5,
+    "incomplete": 3,
+    "completionRatePercent": 62.5,
+    "completionRateLabel": "62.5%"
+  },
+  "averageCheckInTime": {
+    "emptyMessage": "No measured check-ins yet",
+    "overall": {
+      "count": 0,
+      "averageMs": null,
+      "medianMs": null,
+      "minMs": null,
+      "maxMs": null
+    },
+    "labels": {
+      "overallAverage": "No measured check-ins yet"
+    }
+  },
+  "hse": {
+    "validCount": 6,
+    "expiredCount": 0,
+    "validSample": [
+      {
+        "visitor": "John Doe",
+        "completedAt": "2026-12-14T19:40:44.109Z",
+        "validUntil": "2027-12-14T19:40:44.109Z",
+        "status": "Valid"
+      },
+      {
+        "visitor": "Dev Leumas",
+        "completedAt": "2026-12-13T00:53:46.063Z",
+        "validUntil": "2027-12-13T00:53:46.063Z",
+        "status": "Valid"
+      },
+      {
+        "visitor": "Samuel Adebanji",
+        "completedAt": "2026-12-12T15:17:41.784Z",
+        "validUntil": "2027-12-12T15:17:41.784Z",
+        "status": "Valid"
+      }
+    ],
+    "expiredSample": []
+  },
+  "auditSample": [
+    {
+      "action": "HSE_MANAGER_EMAIL_SENT",
+      "resourceType": "hse_completion",
+      "resourceId": "cmxnoguyn0000co250qb9kwjd",
+      "actorId": null,
+      "createdAt": "2026-12-14T19:40:59.493Z",
+      "metadataKeys": [
+        "status",
+        "company",
+        "toEmail",
+        "expiresAt",
+        "completedAt",
+        "visitorName",
+        "requestReference"
+      ]
+    },
+    {
+      "action": "HSE_COMPLETED",
+      "resourceType": "hse_completion",
+      "resourceId": "cmxnoguyn0000co250qb9kwjd",
+      "actorId": null,
+      "createdAt": "2026-12-14T19:40:53.780Z",
+      "metadataKeys": [
+        "reason",
+        "company",
+        "visitId",
+        "expiresAt",
+        "visitorId",
+        "completedAt",
+        "visitorName",
+        "courseVersion",
+        "requestReference"
+      ]
+    },
+    {
+      "action": "HSE_STARTED",
+      "resourceType": "hse_completion",
+      "resourceId": "cmxnoguyn0000co250qb9kwjd",
+      "actorId": null,
+      "createdAt": "2026-12-14T19:40:49.401Z",
+      "metadataKeys": [
+        "reason",
+        "company",
+        "visitId",
+        "expiresAt",
+        "visitorId",
+        "completedAt",
+        "visitorName",
+        "courseVersion",
+        "requestReference"
+      ]
+    },
+    {
+      "action": "BIOSTAR_VISITOR_SYNCHRONIZED",
+      "resourceType": "Visitor",
+      "resourceId": "92ed9c89-4a30-41ec-8e76-1d4dc5f1f4e0",
+      "actorId": "cmximdssb0013qo25b2cse9n4",
+      "createdAt": "2026-12-13T15:35:43.668Z",
+      "metadataKeys": [
+        "created",
+        "loginId",
+        "updated",
+        "visitId",
+        "enrollment",
+        "biostarUserId"
+      ]
+    },
+    {
+      "action": "BIOSTAR_USER_UPSERTED",
+      "resourceType": "Visitor",
+      "resourceId": "92ed9c89-4a30-41ec-8e76-1d4dc5f1f4e0",
+      "actorId": "cmximdssb0013qo25b2cse9n4",
+      "createdAt": "2026-12-13T15:35:42.315Z",
+      "metadataKeys": [
+        "created",
+        "loginId",
+        "updated",
+        "visitId",
+        "accessStatus",
+        "biostarUserId"
+      ]
+    },
+    {
+      "action": "FINGERPRINT_CAPTURE_COMPLETED",
+      "resourceType": "Visitor",
+      "resourceId": "92ed9c89-4a30-41ec-8e76-1d4dc5f1f4e0",
+      "actorId": "cmximdssb0013qo25b2cse9n4",
+      "createdAt": "2026-12-13T15:35:39.083Z",
+      "metadataKeys": [
+        "outcome",
+        "visitId",
+        "provider",
+        "sampleRef",
+        "enrollment",
+        "discardedPayloadLength"
+      ]
+    },
+    {
+      "action": "FINGERPRINT_CAPTURE_FAILED",
+      "resourceType": "Visitor",
+      "resourceId": "92ed9c89-4a30-41ec-8e76-1d4dc5f1f4e0",
+      "actorId": "cmximdssb0013qo25b2cse9n4",
+      "createdAt": "2026-12-13T15:35:28.163Z",
+      "metadataKeys": [
+        "message",
+        "outcome",
+        "visitId",
+        "provider"
+      ]
+    },
+    {
+      "action": "BIOSTAR_VISITOR_SYNCHRONIZED",
+      "resourceType": "Visitor",
+      "resourceId": "434755cc-42eb-40aa-8ce1-c77c91530776",
+      "actorId": "cmximdssb0013qo25b2cse9n4",
+      "createdAt": "2026-12-13T15:12:48.480Z",
+      "metadataKeys": [
+        "created",
+        "loginId",
+        "updated",
+        "visitId",
+        "enrollment",
+        "biostarUserId"
+      ]
+    },
+    {
+      "action": "BIOSTAR_USER_UPSERTED",
+      "resourceType": "Visitor",
+      "resourceId": "434755cc-42eb-40aa-8ce1-c77c91530776",
+      "actorId": "cmximdssb0013qo25b2cse9n4",
+      "createdAt": "2026-12-13T15:12:47.225Z",
+      "metadataKeys": [
+        "created",
+        "loginId",
+        "updated",
+        "visitId",
+        "accessStatus",
+        "biostarUserId"
+      ]
+    },
+    {
+      "action": "FINGERPRINT_CAPTURE_COMPLETED",
+      "resourceType": "Visitor",
+      "resourceId": "434755cc-42eb-40aa-8ce1-c77c91530776",
+      "actorId": "cmximdssb0013qo25b2cse9n4",
+      "createdAt": "2026-12-13T15:12:44.702Z",
+      "metadataKeys": [
+        "outcome",
+        "visitId",
+        "provider",
+        "sampleRef",
+        "enrollment",
+        "discardedPayloadLength"
+      ]
+    },
+    {
+      "action": "BIOSTAR_VISITOR_SYNCHRONIZED",
+      "resourceType": "Visitor",
+      "resourceId": "434755cc-42eb-40aa-8ce1-c77c91530776",
+      "actorId": "cmximdssb0013qo25b2cse9n4",
+      "createdAt": "2026-12-13T15:12:43.629Z",
+      "metadataKeys": [
+        "created",
+        "loginId",
+        "updated",
+        "visitId",
+        "enrollment",
+        "biostarUserId"
+      ]
+    },
+    {
+      "action": "BIOSTAR_USER_UPSERTED",
+      "resourceType": "Visitor",
+      "resourceId": "434755cc-42eb-40aa-8ce1-c77c91530776",
+      "actorId": "cmximdssb0013qo25b2cse9n4",
+      "createdAt": "2026-12-13T15:12:42.392Z",
+      "metadataKeys": [
+        "created",
+        "loginId",
+        "updated",
+        "visitId",
+        "accessStatus",
+        "biostarUserId"
+      ]
+    }
+  ]
+}

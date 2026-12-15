@@ -8,12 +8,15 @@ export interface AuditLogEntryView {
   eventLabel: string;
   category: AuditCategory;
   categoryLabel: string;
+  moduleLabel: string;
   visitorName: string | null;
   requestReference: string | null;
   actorName: string;
   details: string;
   status: string;
   tone: AuditTone;
+  outcomeLabel: string;
+  outcomeTone: "success" | "warning" | "danger" | "neutral";
   facts: AuditFact[];
   links: AuditLink[];
 }
@@ -32,6 +35,7 @@ export interface AuditLogPageView {
   };
   events: Array<{ code: string; label: string }>;
   statuses: string[];
+  modules: string[];
 }
 
 export interface AuditActivityView {
@@ -51,6 +55,7 @@ export interface AuditLogQuery {
   request?: string;
   actor?: string;
   status?: string;
+  module?: string;
   q?: string;
   page?: number;
 }

@@ -15,7 +15,7 @@ describe("returning visitors", () => {
       priorCompletedPreCheckIns: 1,
       priorCheckIns: 1,
       identityStatus: "Verified",
-      hseDisplayStatus: "Completed",
+      hseDisplayStatus: "Valid",
     });
     assert.equal(assessment.returning, true);
     assert.equal(assessment.identityReuse, "reuse");
@@ -30,7 +30,7 @@ describe("returning visitors", () => {
         priorCompletedPreCheckIns: 1,
         priorCheckIns: 0,
         identityStatus,
-        hseDisplayStatus: "Completed",
+        hseDisplayStatus: "Valid",
       });
       assert.equal(assessment.identityReuse, "reverify");
       assert.equal(nextPreCheckStep(1, assessment), 2);

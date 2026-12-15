@@ -98,6 +98,17 @@ interface EnqueueInput {
   requestVisitorId?: string | null;
   reference?: string | null;
   payload: Record<string, unknown>;
+  /** Freeze delivery mode on the event (authorized LIVE without flipping org mode). */
+  modeOverride?: OutboundMode;
+}
+
+export interface VisitorAddedOutboundResult {
+  eventId: string | null;
+  status: OutboundStatus | "SKIPPED";
+  mode: OutboundMode | null;
+  odooVisitorId: string | null;
+  errorSummary: string | null;
+  correlationId: string | null;
 }
 
 function asJson(value: unknown): Prisma.InputJsonValue {
@@ -342,7 +353,9 @@ async function deliverEvent(ctx: TenantContext, eventId: string) {
     return event;
   }
 
-  const mode = await currentMode(ctx.organizationId);
+  // Deliver using the mode frozen on the event so SIMULATED history never
+  // upgrades to LIVE, and authorized one-off LIVE ops stay LIVE.
+  const mode = (parseOutboundMode(event.mode) ?? (await currentMode(ctx.organizationId))) as OutboundMode;
   if (mode === "LIVE") {
     const connectivity = await readConnectivityState(ctx.organizationId);
     if (connectivity === "UNAVAILABLE") {
@@ -599,6 +612,7 @@ async function enqueueOutboundEvent(ctx: TenantContext, input: EnqueueInput) {
     eventType: input.eventType,
     correlationId,
   };
+  const mode = input.modeOverride ?? (await currentMode(ctx.organizationId));
 
   let eventId = existing?.id ?? null;
   if (decision === "create") {
@@ -609,7 +623,7 @@ async function enqueueOutboundEvent(ctx: TenantContext, input: EnqueueInput) {
           idempotencyKey: input.idempotencyKey,
           eventType: input.eventType,
           status: "PENDING",
-          mode: await currentMode(ctx.organizationId),
+          mode,
           accessRequestId: input.accessRequestId ?? null,
           visitorId: input.visitorId ?? null,
           visitId: input.visitId ?? null,
@@ -631,6 +645,7 @@ async function enqueueOutboundEvent(ctx: TenantContext, input: EnqueueInput) {
           reference: input.reference ?? null,
           idempotencyKey: input.idempotencyKey,
           correlationId,
+          mode,
         },
       });
     } catch (error) {
@@ -657,7 +672,7 @@ async function enqueueOutboundEvent(ctx: TenantContext, input: EnqueueInput) {
   }
 
   // During an Odoo outage, keep LIVE events queued without burning delivery attempts.
-  if ((await currentMode(ctx.organizationId)) === "LIVE") {
+  if (mode === "LIVE") {
     const connectivity = await readConnectivityState(ctx.organizationId);
     if (connectivity === "UNAVAILABLE") {
       return deferForConnectivity(
@@ -687,8 +702,17 @@ export async function publishVisitorAdded(
     designation: string | null;
     phone?: string | null;
     reason: string;
+    liveAuthorized?: boolean;
   },
-) {
+): Promise<VisitorAddedOutboundResult> {
+  const empty: VisitorAddedOutboundResult = {
+    eventId: null,
+    status: "SKIPPED",
+    mode: null,
+    odooVisitorId: null,
+    errorSummary: null,
+    correlationId: null,
+  };
   try {
     const externalRef = input.requestVisitorId;
     await prisma.odooRequestVisitor.updateMany({
@@ -696,7 +720,8 @@ export async function publishVisitorAdded(
       data: { externalRef },
     });
 
-    await enqueueOutboundEvent(ctx, {
+    const modeOverride = input.liveAuthorized ? ("LIVE" as const) : undefined;
+    const delivered = await enqueueOutboundEvent(ctx, {
       eventType: "VISITOR_ADDED",
       idempotencyKey: visitorAddedKey(input.requestVisitorId),
       accessRequestId: input.accessRequestId,
@@ -704,6 +729,7 @@ export async function publishVisitorAdded(
       visitId: input.visitId,
       requestVisitorId: input.requestVisitorId,
       reference: input.reference,
+      modeOverride,
       payload: {
         event: "visitor.added",
         occurredAt: new Date().toISOString(),
@@ -714,6 +740,7 @@ export async function publishVisitorAdded(
         externalRef,
         visitId: input.visitId,
         reason: input.reason,
+        liveAuthorized: Boolean(input.liveAuthorized),
         visitor: {
           id: input.visitorId,
           name: input.fullName,
@@ -725,8 +752,31 @@ export async function publishVisitorAdded(
         },
       },
     });
+
+    if (!delivered) {
+      return empty;
+    }
+
+    const link = await prisma.odooRequestVisitor.findFirst({
+      where: { id: input.requestVisitorId, organizationId: ctx.organizationId },
+      select: { odooVisitorId: true },
+    });
+
+    return {
+      eventId: delivered.id,
+      status: delivered.status as OutboundStatus,
+      mode: parseOutboundMode(delivered.mode) ?? modeOverride ?? null,
+      odooVisitorId: link?.odooVisitorId ?? null,
+      errorSummary: delivered.errorSummary,
+      correlationId: delivered.correlationId,
+    };
   } catch (error) {
     console.error("[odoo-outbound] visitor added event failed", error);
+    return {
+      ...empty,
+      status: "FAILED",
+      errorSummary: error instanceof Error ? error.message : "Outbound delivery failed.",
+    };
   }
 }
 

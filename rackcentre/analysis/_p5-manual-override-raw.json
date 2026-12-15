@@ -1,0 +1,87 @@
+{
+  "at": "2026-12-15T04:59:16.561Z",
+  "runLive": true,
+  "host": "rack-centre-limited-staging-v17-43039015.dev.odoo.com",
+  "writeTokenFingerprint": "5c0c159ee450",
+  "neon": {
+    "reachable": true
+  },
+  "organization": {
+    "id": "cmximd75b0000qo25q8pfh5tg",
+    "name": "Rack Centre",
+    "slug": "rack-centre"
+  },
+  "outboundMode": "SIMULATED",
+  "odooConfigured": true,
+  "writeConfigured": true,
+  "authorizedLiveOps": true,
+  "pendingLiveEvents": 0,
+  "preflight": {
+    "neonOk": true,
+    "orgFound": true,
+    "stagingHost": true,
+    "orgModeRemainsSimulated": true,
+    "noHistoricalLiveReplayRisk": true,
+    "approvedHelper": true
+  },
+  "chosenRequest": {
+    "reference": "REQ0000058219",
+    "odooId": "27079",
+    "organization": "Rack Centre Ltd",
+    "start": "2026-11-30T11:30:00.000Z",
+    "end": "2026-12-31T16:00:00.000Z",
+    "visitors": 44
+  },
+  "addVisitor": {
+    "fullName": "P5 Override mxo8f86e",
+    "visitorId": "39c54f8a-5184-4a97-b385-52e1332a7ed6",
+    "requestVisitorId": "410fbc60-8e14-453d-8d07-20af450de2cd",
+    "visitId": "bb2e28ae-c209-4cb2-b0aa-8cd18b91a0db",
+    "reference": "REQ0000058219",
+    "odooSync": {
+      "status": "SUCCEEDED",
+      "mode": "LIVE",
+      "odooVisitorId": "63800",
+      "errorSummary": null,
+      "invitationDeferred": false
+    },
+    "invitation": {
+      "expiresAt": "2026-12-22T04:59:37.706Z",
+      "emailStatus": "sent",
+      "sentAt": "2026-12-15T04:59:42.776Z",
+      "error": null
+    }
+  },
+  "reconciled": {
+    "odooVisitorId": "63800",
+    "externalRef": "410fbc60-8e14-453d-8d07-20af450de2cd"
+  },
+  "idempotent": {
+    "statusCode": 200,
+    "odooVisitorId": "63800",
+    "sameId": true
+  },
+  "overrideAudit": {
+    "id": "cmxo8fdfe0002x425z19bav9w",
+    "actorId": "cmq5fji92000co0v3i7d94nxs",
+    "operatorEmail": "superadmin@entriss.local",
+    "createdAt": "2026-12-15T04:59:29.594Z",
+    "reason": "P5 controlled staging override 20261215 — unplanned specialist support validation."
+  },
+  "checkInApi": {
+    "statusCode": 200,
+    "changed": true,
+    "visitorId": "63800",
+    "checkInStatus": "checked_in",
+    "physicallyVerified": false
+  },
+  "verdict": {
+    "localVisitorCreated": true,
+    "odooLiveSucceeded": true,
+    "odooVisitorId": "63800",
+    "invitationStatus": "sent",
+    "invitationDeferred": false,
+    "orgModeStillSimulated": true,
+    "physicalKiosk": "not_claimed"
+  }
+}

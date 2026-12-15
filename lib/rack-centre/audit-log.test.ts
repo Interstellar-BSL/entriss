@@ -65,6 +65,9 @@ describe("operational audit mapping", () => {
     assert.equal(entry.requestReference, "REQ0001");
     assert.equal(entry.actorName, "Visitor");
     assert.equal(entry.status, "Completed");
+    assert.equal(entry.moduleLabel, "HSE");
+    assert.equal(entry.outcomeLabel, "Successful");
+    assert.equal(entry.outcomeTone, "success");
     assert.match(entry.details, /Ada|REQ0001|Expires/);
     assert.equal(
       entry.facts.some((fact) => fact.value.includes("visitor-1") || fact.value.includes("visit-1")),
@@ -90,6 +93,7 @@ describe("operational audit mapping", () => {
     assert.equal(auditEntryMatches(entry, { q: "req0009" }), true);
     assert.equal(auditEntryMatches(entry, { q: "owner" }), true);
     assert.equal(auditEntryMatches(entry, { event: "INVITATION_SENT", status: "Sent" }), true);
+    assert.equal(auditEntryMatches(entry, { module: "Access Requests" }), true);
     assert.equal(auditEntryMatches(entry, { event: "CHECK_IN" }), false);
   });
 

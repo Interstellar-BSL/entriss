@@ -1,0 +1,90 @@
+{
+  "generatedAt": "2026-12-14T18:39:21.934Z",
+  "externalRef": "entriss-write-token-20261214",
+  "scope": "write_token_visitor_add_only",
+  "configuration": {
+    "host": "rack-centre-limited-staging-v17-43039015.dev.odoo.com",
+    "staging": true,
+    "readConfigured": true,
+    "writeTokenPresent": true,
+    "writeConfigured": true,
+    "writeTokenLength": 43,
+    "writeDistinctFromRead": true,
+    "writeDistinctFromLegacyApiToken": true,
+    "writeTokenFingerprint": "5c0c159ee450",
+    "readTokenFingerprint": "d9836ea057cb",
+    "accessRequestBasePath": "/api/access_request",
+    "outboundModeSwitchedToLive": false,
+    "historicalReplay": false,
+    "checkInOutAttempted": false
+  },
+  "database": {
+    "reachable": true,
+    "organizationIdPresent": true
+  },
+  "readProbe": {
+    "ok": true,
+    "http": 200,
+    "count": 1,
+    "total": 22501
+  },
+  "requestSearch": {
+    "collected": 545,
+    "activeCount": 41,
+    "selection": "currently_active_window"
+  },
+  "request": {
+    "reference": "REQ0000057849",
+    "odooId": "26731",
+    "organization": "TDS Technologies",
+    "approvalStatus": "approved",
+    "startDate": "2026-11-14T20:20:00.000Z",
+    "endDate": "2026-12-14T18:53:00.000Z",
+    "visitorCountBefore": 2,
+    "currentlyActive": true
+  },
+  "entrissBeforeWrite": {
+    "accessRequestId": "849221a5-5ea0-4721-940d-b00c08e4e775",
+    "visitorId": "cmxnma5a90001qs25b3nlh1fa",
+    "linkId": "cmxnma6ad0002qs250l8fwjfq",
+    "externalRef": "entriss-write-token-20261214",
+    "odooVisitorIdBefore": null
+  },
+  "addVisitor": {
+    "statusCode": 201,
+    "changed": true,
+    "odooVisitorId": "63798",
+    "name": "Entriss Write Token Visitor",
+    "externalRef": "entriss-write-token-20261214",
+    "requestReference": "REQ0000057849"
+  },
+  "readBack": {
+    "found": true,
+    "odooVisitorId": "63798",
+    "name": "Entriss Write Token Visitor",
+    "externalRef": "entriss-write-token-20261214",
+    "duplicateExternalRefCount": 1,
+    "visitorCountAfter": 3
+  },
+  "entrissAfterReadBack": {
+    "id": "cmxnma6ad0002qs250l8fwjfq",
+    "externalRef": "entriss-write-token-20261214",
+    "odooVisitorId": "63798"
+  },
+  "idempotency": {
+    "statusCode": 200,
+    "changed": false,
+    "odooVisitorId": "63798",
+    "sameVisitorId": true,
+    "duplicateExternalRefCount": 1,
+    "noDuplicateVisitor": true
+  },
+  "verdict": {
+    "writeSucceeded": true,
+    "odooVisitorId": "63798",
+    "externalRef": "entriss-write-token-20261214",
+    "idempotent": true,
+    "outboundModeUnchanged": true,
+    "checkInOutSkipped": true
+  }
+}

@@ -24,7 +24,7 @@ export function identityReuseFromLabel(label: string | null | undefined): Identi
 }
 
 export function hseCanReuse(displayStatus: string | null | undefined): boolean {
-  return displayStatus === "Completed";
+  return displayStatus === "Valid" || displayStatus === "Completed";
 }
 
 export function assessReturningVisitor(input: {

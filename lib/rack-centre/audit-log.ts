@@ -213,6 +213,58 @@ const CATEGORY_LABEL: Record<AuditCategory, string> = {
   integration: "Integration",
 };
 
+/** Figma Audit Logs "Module" column — product surface, not internal category id. */
+export function auditModuleLabel(category: AuditCategory, event: string): string {
+  if (event.startsWith("BIOSTAR") || event.startsWith("FINGERPRINT")) {
+    return "BioStar 2";
+  }
+  if (event.startsWith("ODOO")) {
+    return "Odoo";
+  }
+  switch (category) {
+    case "invitation":
+    case "visitor":
+    case "approval":
+      return "Access Requests";
+    case "arrival":
+      return "Reception";
+    case "identity":
+      return "Verification";
+    case "hse":
+      return "HSE";
+    case "integration":
+      return "Integrations";
+    default:
+      return CATEGORY_LABEL[category];
+  }
+}
+
+export type AuditOutcomeTone = "success" | "warning" | "danger" | "neutral";
+
+/**
+ * Map stored status/tone to Figma Outcome badge.
+ * Does not invent success: only positive-tone definitions become Successful.
+ */
+export function auditOutcomePresentation(status: string, tone: AuditTone): {
+  label: string;
+  tone: AuditOutcomeTone;
+} {
+  const normalized = status.trim();
+  if (tone === "danger" || DANGER.has(normalized)) {
+    return { label: normalized === "Failed" ? "Failed" : normalized || "Failed", tone: "danger" };
+  }
+  if (tone === "warning" || WARNING.has(normalized)) {
+    if (/pending/i.test(normalized)) {
+      return { label: "Pending", tone: "warning" };
+    }
+    return { label: normalized || "Pending", tone: "warning" };
+  }
+  if (tone === "positive") {
+    return { label: "Successful", tone: "success" };
+  }
+  return { label: normalized || "Recorded", tone: "neutral" };
+}
+
 const POSITIVE = new Set([
   "Sent",
   "Added",
@@ -252,6 +304,21 @@ const HIDDEN_METADATA = new Set([
   "organizationId",
   "userId",
   "resourceId",
+  "nin",
+  "ninHash",
+  "password",
+  "passwordHash",
+  "apiToken",
+  "accessToken",
+  "refreshToken",
+  "sessionToken",
+  "fingerprint",
+  "fingerprintTemplate",
+  "biometricTemplate",
+  "rawSnapshot",
+  "payload",
+  "requestBody",
+  "responseBody",
 ]);
 
 const METADATA_LABEL: Record<string, string> = {
@@ -276,6 +343,12 @@ const METADATA_LABEL: Record<string, string> = {
   summary: "Outcome",
   targetStatus: "Resulting status",
   reusedProfile: "Existing profile reused",
+  company: "Company",
+  hostName: "Host",
+  siteName: "Site",
+  deviceId: "Device",
+  kioskId: "Kiosk",
+  correlationId: "Correlation ID",
 };
 
 export interface AuditLink {
@@ -295,12 +368,15 @@ export interface AuditLogEntry {
   eventLabel: string;
   category: AuditCategory;
   categoryLabel: string;
+  moduleLabel: string;
   visitorName: string | null;
   requestReference: string | null;
   actorName: string;
   details: string;
   status: string;
   tone: AuditTone;
+  outcomeLabel: string;
+  outcomeTone: AuditOutcomeTone;
   facts: AuditFact[];
   links: AuditLink[];
 }
@@ -510,6 +586,9 @@ export function presentAuditEntry(input: {
     null;
   const resolvedRequestId = accessRequestId || fromLink?.accessRequestId || fromRequest?.id || null;
 
+  const status = definition.status;
+  const tone = auditStatusTone(status);
+  const outcome = auditOutcomePresentation(status, tone);
   return {
     id: input.id,
     occurredAt: input.createdAt.toISOString(),
@@ -517,12 +596,15 @@ export function presentAuditEntry(input: {
     eventLabel: definition.label,
     category: definition.category,
     categoryLabel: CATEGORY_LABEL[definition.category],
+    moduleLabel: auditModuleLabel(definition.category, event),
     visitorName: resolvedName,
     requestReference,
     actorName: actorFor(input.actorName, definition.category, event),
     details: detailsFor(event, definition.label, meta, requestReference),
-    status: definition.status,
-    tone: auditStatusTone(definition.status),
+    status,
+    tone,
+    outcomeLabel: outcome.label,
+    outcomeTone: outcome.tone,
     facts: factsFor(event, meta),
     links: linksFor({
       event,
@@ -730,20 +812,35 @@ function linksFor(input: {
 }
 
 export function auditEntryMatches(
-  entry: Pick<AuditLogEntry, "event" | "visitorName" | "requestReference" | "actorName" | "eventLabel" | "status">,
+  entry: Pick<
+    AuditLogEntry,
+    | "event"
+    | "visitorName"
+    | "requestReference"
+    | "actorName"
+    | "eventLabel"
+    | "status"
+    | "moduleLabel"
+    | "outcomeLabel"
+    | "category"
+  >,
   filters: {
     event?: string;
     visitor?: string;
     request?: string;
     actor?: string;
     status?: string;
+    module?: string;
     q?: string;
   },
 ): boolean {
   if (filters.event && entry.event !== filters.event) {
     return false;
   }
-  if (filters.status && entry.status !== filters.status) {
+  if (filters.status && entry.status !== filters.status && entry.outcomeLabel !== filters.status) {
+    return false;
+  }
+  if (filters.module && entry.moduleLabel !== filters.module && entry.category !== filters.module) {
     return false;
   }
   if (filters.visitor && !contains(entry.visitorName, filters.visitor)) {
@@ -762,6 +859,9 @@ export function auditEntryMatches(
       entry.actorName,
       entry.event,
       entry.eventLabel,
+      entry.moduleLabel,
+      entry.outcomeLabel,
+      entry.status,
     ]
       .filter(Boolean)
       .join(" ")

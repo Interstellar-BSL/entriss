@@ -13,6 +13,7 @@ export const GET = withTenant(async (request, ctx) => {
     request: url.searchParams.get("request"),
     actor: url.searchParams.get("actor"),
     status: url.searchParams.get("status"),
+    module: url.searchParams.get("module"),
     q: url.searchParams.get("q"),
     page: Number.isFinite(page) ? page : 1,
   });

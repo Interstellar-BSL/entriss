@@ -1,0 +1,104 @@
+{
+  "generatedAt": "2026-12-14T19:40:34.024Z",
+  "scope": "p7_hse_manager_notification",
+  "preflight": {
+    "organization": "rack-centre",
+    "organizationName": "Rack Centre",
+    "graphConfigured": true,
+    "graphSenderPresent": true,
+    "testRecipientConfigured": true,
+    "testRecipient": "adebanjisamuel6@gmail.com",
+    "note": "Credentials are not logged. .local HSE member mailboxes are not Graph-deliverable."
+  },
+  "hseManagers": [
+    {
+      "role": "hse-manager",
+      "name": "Rack Centre HSE",
+      "emailDomain": "rackcentre.local"
+    }
+  ],
+  "selection": {
+    "visitorId": "cmxm9xblf00jj08l7wakdr0da",
+    "visitId": "444a7061-16c7-4c84-b239-46336b7d6414",
+    "visitorName": "John Doe",
+    "company": "MCEE",
+    "reference": "REQ0000000004"
+  },
+  "completion": {
+    "id": "cmxnoguyn0000co250qb9kwjd",
+    "status": "COMPLETED",
+    "completedAt": "2026-12-14T19:40:44.109Z",
+    "expiresAt": "2027-12-14T19:40:44.109Z",
+    "reusedExistingValidInduction": false,
+    "requestReference": "REQ0000000004"
+  },
+  "email": {
+    "first": [
+      {
+        "toEmail": "adebanjisamuel6@gmail.com",
+        "status": "sent",
+        "sentAt": "2026-12-14T19:40:59.253Z",
+        "error": null,
+        "idempotencyKey": "hse-completed:cmxnoguyn0000co250qb9kwjd:adebanjisamuel6@gmail.com"
+      }
+    ],
+    "retry": [
+      {
+        "toEmail": "adebanjisamuel6@gmail.com",
+        "status": "sent",
+        "sentAt": "2026-12-14T19:40:59.253Z",
+        "error": null,
+        "idempotencyKey": "hse-completed:cmxnoguyn0000co250qb9kwjd:adebanjisamuel6@gmail.com"
+      }
+    ],
+    "idempotent": true
+  },
+  "deliveryLog": {
+    "id": "cmxnoh2oi0007co25dm6nlj35",
+    "emailType": "HSE_MANAGER_COMPLETION",
+    "toEmail": "adebanjisamuel6@gmail.com",
+    "status": "sent",
+    "sentAt": "2026-12-14T19:40:59.253Z",
+    "lastError": null,
+    "createdAt": "2026-12-14T19:40:56.658Z"
+  },
+  "inAppNotifications": [
+    {
+      "id": "cmxnoh1dn0006co25tbb6snyy",
+      "userId": "cmximdv1h001bqo25k179fhxi",
+      "title": "Induction completed",
+      "body": "John Doe · MCEE · REQ0000000004 · Completed Dec 14, 2026, 8:40 PM · Expires Dec 14, 2027, 8:40 PM",
+      "deliveryKey": "hse-completed:cmxnoguyn0000co250qb9kwjd:cmximdv1h001bqo25k179fhxi"
+    }
+  ],
+  "returningVisitor": {
+    "reuseAllowed": true,
+    "sameCompletionId": true,
+    "completionId": "cmxnoguyn0000co250qb9kwjd"
+  },
+  "register": {
+    "requirement": {
+      "title": "Site safety induction",
+      "courseVersion": "1",
+      "validityDays": 365
+    },
+    "row": {
+      "visitorName": "John Doe",
+      "company": "MCEE",
+      "requestReference": "REQ0000000004",
+      "status": "Valid",
+      "completedAt": "2026-12-14T19:40:44.109Z",
+      "validUntil": "2027-12-14T19:40:44.109Z"
+    },
+    "displaysValidOrExpired": true,
+    "emailType": "HSE_MANAGER_COMPLETION"
+  },
+  "verdict": {
+    "inductionCompleted": true,
+    "emailAcceptedByGraph": true,
+    "idempotentRetry": true,
+    "registerShowsVisitorDatesStatus": true,
+    "returningReusePreserved": true,
+    "ninOrBiometricsInEmail": false
+  }
+}

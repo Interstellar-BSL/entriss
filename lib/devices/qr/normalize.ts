@@ -1,5 +1,8 @@
 import type { NormalizedQrScan } from "@/lib/devices/types";
-import { extractQrTokenFromPayload } from "@/lib/kiosk/qr-wedge";
+import {
+  bufferLooksComplete,
+  extractQrTokenFromPayload,
+} from "@/lib/kiosk/qr-wedge";
 
 /**
  * Normalize any adapter payload into the same scan shape.
@@ -35,6 +38,13 @@ export function validateQrPayloadShape(rawPayload: string): {
   }
   if (token.length > 2048) {
     return { ok: false, token: token.slice(0, 2048), reason: "QR payload too long" };
+  }
+  if (!bufferLooksComplete(token)) {
+    return {
+      ok: false,
+      token,
+      reason: "Incomplete QR token (truncated or partial scan)",
+    };
   }
   return { ok: true, token };
 }

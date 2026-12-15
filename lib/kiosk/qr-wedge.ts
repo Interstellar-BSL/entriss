@@ -3,11 +3,20 @@
  *
  * Capture strategy:
  * - Accumulate every keystroke immediately into one session buffer.
- * - Submit as soon as a complete entriss.v1.<body>.<sig> is assembled.
+ * - Submit as soon as a complete visit token is assembled:
+ *   - compact: ev1.<visitId>.<sig10> (issued for CECON ~42-char limits)
+ *   - classic: entriss.v1.<body>.<sig43>
  * - Enter/Tab submit if complete; otherwise report incomplete (never to resolver).
  * - Trailing Enter after a successful submit is ignored (keeps diagnostics).
  * - Short silence joins mid-token bursts; longer silence abandons incomplete scans.
  */
+
+import {
+  QR_CLASSIC_SIG_LENGTH,
+  QR_COMPACT_PREFIX,
+  QR_COMPACT_SIG_LENGTH,
+  QR_TOKEN_PREFIX,
+} from "@/lib/shared/qr-token-format";
 
 /** Gap used only to count a new input burst (does not discard the buffer). */
 export const WEDGE_INTER_CHAR_MS = 80;
@@ -77,7 +86,10 @@ export function sanitizeQrPreview(raw: string): string {
   if (!token) {
     return "(empty)";
   }
-  if (token.includes("entriss.v1.")) {
+  if (token.startsWith(`${QR_COMPACT_PREFIX}.`)) {
+    return `ev1…(${token.length} chars)`;
+  }
+  if (token.includes(`${QR_TOKEN_PREFIX}.`)) {
     return `entriss.v1…(${token.length} chars)`;
   }
   if (token.length <= 12) {
@@ -91,10 +103,18 @@ export function classifyQrPayload(raw: string): WedgeScanDiagnostics["inputType"
   if (!trimmed) {
     return "empty";
   }
-  if (/^https?:\/\//i.test(trimmed) && trimmed.includes("entriss.v1.")) {
+  if (
+    /^https?:\/\//i.test(trimmed) &&
+    (trimmed.includes(`${QR_TOKEN_PREFIX}.`) ||
+      trimmed.includes(`${QR_COMPACT_PREFIX}.`))
+  ) {
     return "url-embedded";
   }
-  if (trimmed.includes("entriss.v1.") || trimmed.startsWith("entriss.v1")) {
+  if (
+    trimmed.includes(`${QR_TOKEN_PREFIX}.`) ||
+    trimmed.startsWith(QR_TOKEN_PREFIX) ||
+    trimmed.startsWith(`${QR_COMPACT_PREFIX}.`)
+  ) {
     return "raw-token";
   }
   return "unknown";
@@ -109,9 +129,11 @@ export function buildWedgeDiagnostics(
   const token = extractQrTokenFromPayload(raw);
   const complete = bufferLooksComplete(raw);
   const looksLike =
-    token.includes("entriss.v1.") ||
-    token.startsWith("entriss.v1") ||
-    raw.trim().startsWith("entriss");
+    token.includes(`${QR_TOKEN_PREFIX}.`) ||
+    token.startsWith(QR_TOKEN_PREFIX) ||
+    token.startsWith(`${QR_COMPACT_PREFIX}.`) ||
+    raw.trim().startsWith("entriss") ||
+    raw.trim().startsWith(QR_COMPACT_PREFIX);
   let assembleStatus: WedgeScanDiagnostics["assembleStatus"] = "empty";
   if (assembleStatusOverride) {
     assembleStatus = assembleStatusOverride;
@@ -189,11 +211,13 @@ export function extractQrTokenFromPayload(raw: string): string {
 
   for (const candidate of candidates) {
     const value = candidate.trim();
-    if (value.includes("entriss.v1.")) {
-      const start = value.indexOf("entriss.v1.");
-      const fromToken = value.slice(start).trim();
-      const end = fromToken.search(/[\s#?&<>"']/);
-      return (end === -1 ? fromToken : fromToken.slice(0, end)).trim();
+    for (const marker of [`${QR_TOKEN_PREFIX}.`, `${QR_COMPACT_PREFIX}.`] as const) {
+      if (value.includes(marker)) {
+        const start = value.indexOf(marker);
+        const fromToken = value.slice(start).trim();
+        const end = fromToken.search(/[\s#?&<>"']/);
+        return (end === -1 ? fromToken : fromToken.slice(0, end)).trim();
+      }
     }
   }
 
@@ -212,16 +236,27 @@ function terminatorFromKey(key: string): WedgeTerminator | null {
 
 export function bufferLooksComplete(raw: string): boolean {
   const token = extractQrTokenFromPayload(raw);
-  if (!token.startsWith("entriss.v1.")) {
+  const parts = token.split(".");
+
+  if (token.startsWith(`${QR_COMPACT_PREFIX}.`)) {
+    return (
+      parts.length === 3 &&
+      parts[0] === QR_COMPACT_PREFIX &&
+      parts[1].length >= 8 &&
+      parts[2].length === QR_COMPACT_SIG_LENGTH
+    );
+  }
+
+  if (!token.startsWith(`${QR_TOKEN_PREFIX}.`)) {
     return false;
   }
-  const parts = token.split(".");
+
   return (
-    parts.length >= 4 &&
+    parts.length === 4 &&
     parts[0] === "entriss" &&
     parts[1] === "v1" &&
-    parts.every((part) => part.length > 0) &&
-    token.length >= 24
+    parts[2].length > 0 &&
+    parts[3].length === QR_CLASSIC_SIG_LENGTH
   );
 }
 
@@ -235,8 +270,11 @@ export function bufferLooksPartialEntriss(raw: string): boolean {
   }
   return (
     trimmed.startsWith("entriss") ||
-    "entriss.v1.".startsWith(trimmed) ||
-    trimmed.includes("entriss.v1.")
+    trimmed.startsWith(QR_COMPACT_PREFIX) ||
+    `${QR_TOKEN_PREFIX}.`.startsWith(trimmed) ||
+    `${QR_COMPACT_PREFIX}.`.startsWith(trimmed) ||
+    trimmed.includes(`${QR_TOKEN_PREFIX}.`) ||
+    trimmed.includes(`${QR_COMPACT_PREFIX}.`)
   );
 }
 

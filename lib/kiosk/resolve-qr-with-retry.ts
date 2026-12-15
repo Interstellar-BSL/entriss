@@ -1,6 +1,9 @@
 import { ApiError } from "@/lib/api/client";
 import { resolveVisitFromQr } from "@/lib/api/visits";
-import { extractQrTokenFromPayload } from "@/lib/kiosk/qr-wedge";
+import {
+  bufferLooksComplete,
+  extractQrTokenFromPayload,
+} from "@/lib/kiosk/qr-wedge";
 import {
   formatQrVisitorError,
   mapQrResolveError,
@@ -60,9 +63,13 @@ export async function resolveQrWithRetry(
 
   try {
     const token = extractQrTokenFromPayload(qrToken);
-    if (!token) {
+    if (!token || !bufferLooksComplete(token)) {
       const mapped = mapQrResolveError(
-        new ApiError("QR_MALFORMED", "QR code is malformed or unreadable.", 400),
+        new ApiError(
+          "QR_MALFORMED",
+          "QR code is incomplete or unreadable. Keep the code steady and rescan.",
+          400,
+        ),
       );
       const formatted = formatQrVisitorError(mapped);
       return {

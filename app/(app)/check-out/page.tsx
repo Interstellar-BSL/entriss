@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 
+import { RackCentreCheckoutFlow } from "@/components/rack-centre/kiosk/checkout-flow";
 import { TableSkeleton } from "@/components/shared/loading-state";
-import { VisitsPage } from "@/components/visits/visits-page";
 
 export default function CheckOutPage() {
   return (
@@ -12,7 +12,9 @@ export default function CheckOutPage() {
         </div>
       }
     >
-      <VisitsPage />
+      <div className="rc-kiosk-embed">
+        <RackCentreCheckoutFlow />
+      </div>
     </Suspense>
   );
 }

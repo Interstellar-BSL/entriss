@@ -7,7 +7,7 @@ export interface HseRecord {
   company: string | null;
   visitId: string | null;
   requestReference: string | null;
-  status: "Not started" | "In progress" | "Completed" | "Expired";
+  status: "Not started" | "In progress" | "Valid" | "Expired";
   courseVersion: string;
   title: string;
   completedAt: string | null;

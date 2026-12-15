@@ -5,6 +5,7 @@ import {
   addBatchVisitorSchema,
   decideBatchDuplicate,
   evaluateBatchIdentity,
+  isApprovedAccessRequest,
   isInsideAccessWindow,
   splitVisitorName,
 } from "./batch-registration";
@@ -19,6 +20,16 @@ describe("isInsideAccessWindow", () => {
     assert.equal(isInsideAccessWindow(open, now), true);
     assert.equal(isInsideAccessWindow(closed, now), false);
     assert.equal(isInsideAccessWindow(open.toISOString(), now), true);
+  });
+});
+
+describe("isApprovedAccessRequest", () => {
+  it("accepts approved statuses only", () => {
+    assert.equal(isApprovedAccessRequest("approved"), true);
+    assert.equal(isApprovedAccessRequest("Approved"), true);
+    assert.equal(isApprovedAccessRequest("approve"), true);
+    assert.equal(isApprovedAccessRequest("cancelled"), false);
+    assert.equal(isApprovedAccessRequest(null), false);
   });
 });
 

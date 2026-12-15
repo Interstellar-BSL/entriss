@@ -81,6 +81,23 @@ function asDate(value: Date | string | null | undefined) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/** Checkout search: only active checked-in, request-linked visits. */
+export function kioskCheckoutEligibility(visit: KioskVisitFacts): KioskVisitEligibility {
+  if (!visit.odooAccessRequestId) {
+    return { listed: false, status: "Not linked to an approved request" };
+  }
+  if (visit.status === "CHECKED_OUT" || visit.checkedOutAt) {
+    return { listed: false, status: "Already checked out" };
+  }
+  if (visit.status === "CHECKED_IN" || visit.checkedInAt) {
+    return { listed: true, status: "Checked in" };
+  }
+  if (visit.status === "CANCELLED" || visit.status === "REJECTED") {
+    return { listed: false, status: "Not eligible" };
+  }
+  return { listed: false, status: "Not checked in" };
+}
+
 /** Search hits that are cancelled, revoked, checked out, or not request-linked stay off the list. */
 export function kioskVisitEligibility(
   visit: KioskVisitFacts,

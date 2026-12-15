@@ -14,6 +14,7 @@ import {
   type HseDisplayStatus,
   type HseStoredStatus,
 } from "@/lib/rack-centre/hse";
+import { sendHseManagerCompletionEmails } from "@/lib/rack-centre/hse-manager-email";
 import { isRackCentrePocEnabled } from "@/lib/rack-centre/flag";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { assertRackCentreEnabled } from "@/lib/services/access-request.service";
@@ -143,6 +144,7 @@ function toView(
 
 type CompletionFacts = {
   visitorName: string;
+  company: string | null;
   requestReference: string | null;
   completedAt: string | null;
   expiresAt: string | null;
@@ -173,6 +175,7 @@ async function auditHse(input: {
       courseVersion: input.courseVersion,
       reason: input.reason ?? null,
       visitorName: facts?.visitorName ?? null,
+      company: facts?.company ?? null,
       requestReference: facts?.requestReference ?? null,
       completedAt: facts?.completedAt ?? null,
       expiresAt: facts?.expiresAt ?? null,
@@ -188,6 +191,7 @@ async function auditHse(input: {
         courseVersion: input.courseVersion,
         reason: input.reason ?? null,
         visitorName: facts?.visitorName ?? null,
+        company: facts?.company ?? null,
         requestReference: facts?.requestReference ?? null,
         completedAt: facts?.completedAt ?? null,
         expiresAt: facts?.expiresAt ?? null,
@@ -202,13 +206,19 @@ function completionFacts(
 ): CompletionFacts {
   return {
     visitorName: personName(row.visitor),
+    company: row.visitor.company,
     requestReference: row.visit?.odooAccessRequest?.reference ?? null,
     completedAt: row.completedAt?.toISOString() ?? null,
     expiresAt: row.validity?.validUntil.toISOString() ?? null,
   };
 }
 
-async function notifyHseManagers(organizationId: string, completionId: string, facts: CompletionFacts) {
+async function notifyHseManagers(
+  organizationId: string,
+  completionId: string,
+  facts: CompletionFacts,
+  visitId: string | null,
+) {
   const members = await prisma.organizationMember.findMany({
     where: {
       organizationId,
@@ -228,23 +238,28 @@ async function notifyHseManagers(organizationId: string, completionId: string, f
   );
   const recipients = namedHse.length > 0 ? namedHse : members;
   const userIds = [...new Set(recipients.map((member) => member.userId))];
-  if (userIds.length === 0) {
-    return [];
+  if (userIds.length > 0) {
+    const notice = hseCompletionNotice(facts);
+    await prisma.appNotification.createMany({
+      data: userIds.map((userId) => ({
+        organizationId,
+        userId,
+        type: "HSE_COMPLETED",
+        category: "system",
+        title: notice.title,
+        body: notice.body,
+        resourceType: "hse_completion",
+        resourceId: completionId,
+        deliveryKey: `hse-completed:${completionId}:${userId}`,
+      })),
+      skipDuplicates: true,
+    });
   }
-  const notice = hseCompletionNotice(facts);
-  await prisma.appNotification.createMany({
-    data: userIds.map((userId) => ({
-      organizationId,
-      userId,
-      type: "HSE_COMPLETED",
-      category: "system",
-      title: notice.title,
-      body: notice.body,
-      resourceType: "hse_completion",
-      resourceId: completionId,
-      deliveryKey: `hse-completed:${completionId}:${userId}`,
-    })),
-    skipDuplicates: true,
+  await sendHseManagerCompletionEmails({
+    organizationId,
+    completionId,
+    visitId,
+    facts,
   });
   return userIds;
 }
@@ -295,7 +310,7 @@ export async function syncPreCheckInHse(input: {
       status: current.status,
       validUntil: current.validity?.validUntil ?? null,
       now,
-    }) === "Completed";
+    }) === "Valid";
   if (stillValid) {
     return current;
   }
@@ -372,7 +387,7 @@ export async function syncPreCheckInHse(input: {
     eventType: "hse.completed",
     facts,
   });
-  await notifyHseManagers(input.organizationId, completed.id, facts);
+  await notifyHseManagers(input.organizationId, completed.id, facts, completed.visitId);
   return completed;
 }
 
@@ -556,6 +571,37 @@ export async function listHseRecords(
     counts,
     items,
   };
+}
+
+export function hseRecordsToCsv(items: HseRecordView[]) {
+  const header = [
+    "Visitor",
+    "Company",
+    "Request",
+    "Status",
+    "Completed",
+    "Valid until",
+    "Version",
+    "Source",
+  ];
+  const lines = [header.join(",")];
+  for (const row of items) {
+    lines.push(
+      [
+        row.visitorName,
+        row.company ?? "",
+        row.requestReference ?? "",
+        row.status,
+        row.completedAt ?? "",
+        row.validUntil ?? "",
+        row.courseVersion,
+        row.source,
+      ]
+        .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+        .join(","),
+    );
+  }
+  return lines.join("\n");
 }
 
 export async function countHseMetrics(organizationId: string, now = new Date()) {

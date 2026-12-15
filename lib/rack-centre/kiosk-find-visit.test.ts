@@ -6,6 +6,7 @@ import { findVisitByVisitorDetailsSchema } from "@/lib/validations/operations";
 import {
   accessWindowSummary,
   deviceDeclarationLabel,
+  kioskCheckoutEligibility,
   kioskJourneyStates,
   kioskLookupInput,
   kioskVisitEligibility,
@@ -48,6 +49,40 @@ test("requires at least one lookup field and keeps the visitor match", () => {
   }
   assert.equal(findVisitByVisitorDetailsSchema.safeParse({ reference: "REQ0000058014" }).success, false);
   assert.equal(findVisitByVisitorDetailsSchema.safeParse({ name: "Tope" }).success, true);
+});
+
+test("checkout eligibility lists only checked-in request-linked visits", () => {
+  assert.equal(
+    kioskCheckoutEligibility({
+      status: "CHECKED_IN",
+      odooAccessRequestId: "req",
+      checkedInAt: now,
+    }).listed,
+    true,
+  );
+  assert.equal(
+    kioskCheckoutEligibility({
+      status: "APPROVED",
+      odooAccessRequestId: "req",
+    }).listed,
+    false,
+  );
+  assert.equal(
+    kioskCheckoutEligibility({
+      status: "CHECKED_OUT",
+      odooAccessRequestId: "req",
+      checkedOutAt: now,
+    }).listed,
+    false,
+  );
+  assert.equal(
+    kioskCheckoutEligibility({
+      status: "CHECKED_IN",
+      odooAccessRequestId: null,
+      checkedInAt: now,
+    }).listed,
+    false,
+  );
 });
 
 test("hides cancelled, checked-out, and unlinked visits", () => {

@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { Search } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { RackCentreScreen } from "@/components/rack-centre/screen";
+import { RackIcon } from "@/components/rack-centre/shell/icon";
+import { RackDataTable, RackTableScroll, RackTableToolbar } from "@/components/rack-centre/table/rack-data-table";
+import { RackStatus } from "@/components/rack-centre/table/rack-status";
 import { PrototypePager } from "@/components/rack-centre/visual";
-import { Drawer } from "@/components/ui/drawer";
 import { listAuditLog, type AuditLogEntryView, type AuditLogQuery } from "@/lib/api/audit-log";
 import { ApiError } from "@/lib/api/client";
-import { formatDisplayDateTime } from "@/lib/datetime/display";
+import { formatLagosDisplayDateTime } from "@/lib/datetime/display";
 import { emptyAuditCopy } from "@/lib/rack-centre/audit-log";
 
 const PAGE_SIZE = 25;
@@ -22,24 +23,33 @@ function toIso(day: string, end: boolean) {
 }
 
 export function AuditLogPage() {
+  const filterId = useId();
+  const filtersRef = useRef<HTMLDivElement>(null);
   const [qInput, setQInput] = useState("");
-  const [visitorInput, setVisitorInput] = useState("");
-  const [requestInput, setRequestInput] = useState("");
-  const [actorInput, setActorInput] = useState("");
   const [q, setQ] = useState("");
-  const [visitor, setVisitor] = useState("");
-  const [request, setRequest] = useState("");
   const [actor, setActor] = useState("");
   const [event, setEvent] = useState("");
+  const [module, setModule] = useState("");
   const [status, setStatus] = useState("");
+  const [request, setRequest] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [draft, setDraft] = useState({
+    actor: "",
+    event: "",
+    module: "",
+    status: "",
+    request: "",
+    dateFrom: "",
+    dateTo: "",
+  });
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<AuditLogEntryView[]>([]);
   const [total, setTotal] = useState(0);
-  const [summary, setSummary] = useState({ audit: 0, visitor: 0, hse: 0, identity: 0 });
   const [events, setEvents] = useState<Array<{ code: string; label: string }>>([]);
   const [statuses, setStatuses] = useState<string[]>([]);
+  const [modules, setModules] = useState<string[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -48,27 +58,46 @@ export function AuditLogPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setQ(qInput.trim());
-      setVisitor(visitorInput.trim());
-      setRequest(requestInput.trim());
-      setActor(actorInput.trim());
       setPage(1);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [qInput, visitorInput, requestInput, actorInput]);
+  }, [qInput]);
+
+  useEffect(() => {
+    if (!filtersOpen) {
+      return;
+    }
+    function onPointerDown(event: MouseEvent) {
+      if (!filtersRef.current?.contains(event.target as Node)) {
+        setFiltersOpen(false);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setFiltersOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [filtersOpen]);
 
   const query = useCallback((): AuditLogQuery => {
     return {
       q: q || undefined,
-      visitor: visitor || undefined,
-      request: request || undefined,
       actor: actor || undefined,
       event: event || undefined,
+      module: module || undefined,
       status: status || undefined,
+      request: request || undefined,
       dateFrom: toIso(dateFrom, false),
       dateTo: toIso(dateTo, true),
       page,
     };
-  }, [q, visitor, request, actor, event, status, dateFrom, dateTo, page]);
+  }, [q, actor, event, module, status, request, dateFrom, dateTo, page]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -77,9 +106,9 @@ export function AuditLogPage() {
       const result = await listAuditLog(query());
       setItems(result.items);
       setTotal(result.total);
-      setSummary(result.summary);
       setEvents(result.events);
       setStatuses(result.statuses);
+      setModules(result.modules ?? []);
       setTruncated(result.truncated);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "The audit log could not be loaded.");
@@ -92,32 +121,55 @@ export function AuditLogPage() {
     void load();
   }, [load]);
 
-  const filtered = Boolean(q || visitor || request || actor || event || status || dateFrom || dateTo);
+  const filtersActive = Boolean(q || actor || event || module || status || request || dateFrom || dateTo);
   const empty = emptyAuditCopy({
     q,
-    visitor,
-    request,
     actor,
     event,
     status,
+    request,
     dateFrom,
     dateTo,
   });
 
+  function openFilters() {
+    setDraft({ actor, event, module, status, request, dateFrom, dateTo });
+    setFiltersOpen(true);
+  }
+
+  function applyFilters() {
+    setActor(draft.actor.trim());
+    setEvent(draft.event);
+    setModule(draft.module);
+    setStatus(draft.status);
+    setRequest(draft.request.trim());
+    setDateFrom(draft.dateFrom);
+    setDateTo(draft.dateTo);
+    setPage(1);
+    setFiltersOpen(false);
+  }
+
   function clearFilters() {
     setQInput("");
-    setVisitorInput("");
-    setRequestInput("");
-    setActorInput("");
     setQ("");
-    setVisitor("");
-    setRequest("");
     setActor("");
     setEvent("");
+    setModule("");
     setStatus("");
+    setRequest("");
     setDateFrom("");
     setDateTo("");
+    setDraft({
+      actor: "",
+      event: "",
+      module: "",
+      status: "",
+      request: "",
+      dateFrom: "",
+      dateTo: "",
+    });
     setPage(1);
+    setFiltersOpen(false);
   }
 
   function download(format: "csv" | "xlsx") {
@@ -136,290 +188,281 @@ export function AuditLogPage() {
     <RackCentreScreen
       section="Insights"
       title="Audit Logs"
-      description="Operational record of visitor, identity, HSE, arrival, departure, approval, and integration activity."
       actions={
-        <>
-          <button type="button" className="outline-btn" onClick={() => download("csv")}>
-            CSV
-          </button>
-          <button type="button" className="outline-btn" onClick={() => download("xlsx")}>
-            Excel
-          </button>
-          <button type="button" className="outline-btn" onClick={() => void load()} disabled={loading}>
-            Refresh
-          </button>
-        </>
+        <button type="button" className="outline-btn" onClick={() => void load()} disabled={loading}>
+          Refresh
+        </button>
       }
     >
-      <div className="page-stack">
-        <div className="metrics">
-          <SummaryCard label="Audit events today" value={summary.audit} />
-          <SummaryCard label="Visitor events today" value={summary.visitor} />
-          <SummaryCard label="HSE events today" value={summary.hse} />
-          <SummaryCard label="Identity events today" value={summary.identity} />
-        </div>
-
-        <section className="panel access-register audit-register">
-          <div className="toolbar">
-            <div>
-              <h2 className="table-title">Audit register</h2>
-              <p className="table-subtitle">
-                {total === 0 ? "No events in view" : `${total} events`}
-              </p>
-            </div>
-            {filtered ? (
-              <button type="button" className="outline-btn" onClick={clearFilters}>
-                Clear
-              </button>
-            ) : null}
-          </div>
-          <div className="filter-group request-filters audit-filters">
-            <label className="search-box">
-              <Search size={15} aria-hidden />
+      <RackDataTable
+        toolbar={
+          <RackTableToolbar>
+            <label className="search">
+              <RackIcon name="search" />
               <input
                 value={qInput}
                 onChange={(input) => setQInput(input.target.value)}
-                placeholder="Search visitor, request, actor, or event"
-                aria-label="Search the audit log"
+                placeholder="Search user, action or reference"
+                aria-label="Search audit logs"
               />
             </label>
-            <label className="field">
-              From
-              <input
-                type="date"
-                aria-label="Date from"
-                value={dateFrom}
-                onChange={(input) => {
-                  setDateFrom(input.target.value);
-                  setPage(1);
-                }}
-              />
-            </label>
-            <label className="field">
-              To
-              <input
-                type="date"
-                aria-label="Date to"
-                value={dateTo}
-                onChange={(input) => {
-                  setDateTo(input.target.value);
-                  setPage(1);
-                }}
-              />
-            </label>
-            <label className="field">
-              Event type
-              <select
-                aria-label="Event type"
-                value={event}
-                onChange={(input) => {
-                  setEvent(input.target.value);
-                  setPage(1);
-                }}
+            <div className="filter-anchor" ref={filtersRef}>
+              <button
+                type="button"
+                className="btn"
+                aria-expanded={filtersOpen}
+                aria-controls={filterId}
+                aria-haspopup="dialog"
+                onClick={() => (filtersOpen ? setFiltersOpen(false) : openFilters())}
               >
-                <option value="">All events</option>
-                {events.map((item) => (
-                  <option key={item.code} value={item.code}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              Visitor
-              <input
-                aria-label="Visitor name"
-                value={visitorInput}
-                onChange={(input) => setVisitorInput(input.target.value)}
-                placeholder="Visitor name"
-              />
-            </label>
-            <label className="field">
-              Access request
-              <input
-                aria-label="Access request reference"
-                value={requestInput}
-                onChange={(input) => setRequestInput(input.target.value)}
-                placeholder="Request reference"
-              />
-            </label>
-            <label className="field">
-              Actor
-              <input
-                aria-label="Actor"
-                value={actorInput}
-                onChange={(input) => setActorInput(input.target.value)}
-                placeholder="Who acted"
-              />
-            </label>
-            <label className="field">
-              Status
-              <select
-                aria-label="Status"
-                value={status}
-                onChange={(input) => {
-                  setStatus(input.target.value);
-                  setPage(1);
-                }}
-              >
-                <option value="">All statuses</option>
-                {statuses.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          {truncated ? (
-            <p className="table-subtitle">
-              Showing the latest 2,000 operational events. Narrow the date range to look further back.
-            </p>
-          ) : null}
-          {loading ? <p className="empty">Loading the audit log…</p> : null}
-          {!loading && error ? (
+                <RackIcon name="filter" size={16} />
+                Filters
+                {filtersActive ? <span className="filter-dot" aria-hidden /> : null}
+              </button>
+              {filtersOpen ? (
+                <div className="audit-filter-popover" id={filterId} role="dialog" aria-label="Audit filters">
+                  <label>
+                    <span>Date from</span>
+                    <input
+                      type="date"
+                      value={draft.dateFrom}
+                      onChange={(event) => setDraft((value) => ({ ...value, dateFrom: event.target.value }))}
+                    />
+                  </label>
+                  <label>
+                    <span>Date to</span>
+                    <input
+                      type="date"
+                      value={draft.dateTo}
+                      onChange={(event) => setDraft((value) => ({ ...value, dateTo: event.target.value }))}
+                    />
+                  </label>
+                  <label>
+                    <span>User / actor</span>
+                    <input
+                      value={draft.actor}
+                      onChange={(event) => setDraft((value) => ({ ...value, actor: event.target.value }))}
+                      placeholder="Who acted"
+                    />
+                  </label>
+                  <label>
+                    <span>Action</span>
+                    <select
+                      value={draft.event}
+                      onChange={(event) => setDraft((value) => ({ ...value, event: event.target.value }))}
+                    >
+                      <option value="">All actions</option>
+                      {events.map((item) => (
+                        <option key={item.code} value={item.code}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Module</span>
+                    <select
+                      value={draft.module}
+                      onChange={(event) => setDraft((value) => ({ ...value, module: event.target.value }))}
+                    >
+                      <option value="">All modules</option>
+                      {modules.map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Outcome</span>
+                    <select
+                      value={draft.status}
+                      onChange={(event) => setDraft((value) => ({ ...value, status: event.target.value }))}
+                    >
+                      <option value="">All outcomes</option>
+                      {statuses.map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Reference</span>
+                    <input
+                      value={draft.request}
+                      onChange={(event) => setDraft((value) => ({ ...value, request: event.target.value }))}
+                      placeholder="Request or visit reference"
+                    />
+                  </label>
+                  <div className="audit-filter-actions">
+                    <button type="button" className="text-btn" onClick={clearFilters}>
+                      Clear
+                    </button>
+                    <button type="button" className="btn primary" onClick={applyFilters}>
+                      Apply filters
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Download audit log CSV"
+              onClick={() => download("csv")}
+            >
+              <RackIcon name="download" size={16} />
+            </button>
+          </RackTableToolbar>
+        }
+        loading={loading ? <p className="empty">Loading audit logs…</p> : null}
+        error={
+          !loading && error ? (
             <p className="notice alert" role="alert">
               {error}{" "}
-              <button type="button" className="text-action" onClick={() => void load()}>
+              <button type="button" className="text-btn" onClick={() => void load()}>
                 Retry
               </button>
             </p>
-          ) : null}
-          {!loading && !error && items.length === 0 ? (
-            <div className="rc-empty">
+          ) : null
+        }
+        empty={
+          !loading && !error && items.length === 0 ? (
+            <div className="empty">
               <strong>{empty.title}</strong>
               <p>{empty.body}</p>
             </div>
-          ) : null}
-          {!loading && !error && items.length > 0 ? (
-            <>
-              <div className="table-wrap table-fit">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Date / Time</th>
-                      <th>Event</th>
-                      <th>Visitor</th>
-                      <th>Access Request</th>
-                      <th>Actor</th>
-                      <th>Details</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((item) => (
-                      <tr
-                        key={item.id}
-                        className={selected?.id === item.id ? "clickable is-selected" : "clickable"}
-                        onClick={() => setSelected(item)}
-                      >
-                        <td>{formatDisplayDateTime(item.occurredAt) ?? ""}</td>
-                        <td>{item.eventLabel}</td>
-                        <td>{item.visitorName ?? ""}</td>
-                        <td>{item.requestReference ?? ""}</td>
-                        <td>{item.actorName}</td>
-                        <td>
-                          <span className="rc-clamp">{item.details}</span>
-                        </td>
-                        <td>
-                          <span className={`badge ${item.tone}`.trim()}>
-                            <span className="badge-dot" />
-                            {item.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <PrototypePager
-                total={total}
-                limit={PAGE_SIZE}
-                offset={(page - 1) * PAGE_SIZE}
-                onPageChange={setPage}
-              />
-            </>
-          ) : null}
-        </section>
-      </div>
-
-      <Drawer
-        open={Boolean(selected)}
-        onClose={() => setSelected(null)}
-        overlayClassName="rc-workspace-drawer"
-        title={selected?.eventLabel ?? "Audit event"}
-        header={
-          selected ? (
-            <div className="audit-detail rc-detail-head">
-              <p className="eyebrow">{selected.categoryLabel}</p>
-              <h2>{selected.eventLabel}</h2>
-            </div>
+          ) : null
+        }
+        footer={
+          !loading && !error && items.length > 0 ? (
+            <PrototypePager
+              total={total}
+              limit={PAGE_SIZE}
+              offset={(page - 1) * PAGE_SIZE}
+              onPageChange={setPage}
+            />
           ) : null
         }
       >
-        {selected ? (
-          <div key={selected.id} className="rc-panel-swap audit-detail">
-            <dl className="rc-fields">
-              <dt>Event</dt>
-              <dd>{selected.eventLabel}</dd>
-              <dt>Date / Time</dt>
-              <dd>{formatDisplayDateTime(selected.occurredAt) ?? ""}</dd>
-              <dt>Visitor</dt>
-              <dd>{selected.visitorName ?? "Not recorded"}</dd>
-              <dt>Access request reference</dt>
-              <dd>{selected.requestReference ?? "Not recorded"}</dd>
+        {truncated && !loading ? (
+          <p className="empty" style={{ paddingBottom: 0 }}>
+            Showing the latest 2,000 operational events. Narrow the date range to look further back.
+          </p>
+        ) : null}
+        {!loading && !error && items.length > 0 ? (
+          <RackTableScroll>
+            <table>
+              <thead>
+                <tr>
+                  <th>Date &amp; time</th>
+                  <th>User</th>
+                  <th>Action</th>
+                  <th>Module</th>
+                  <th>Reference</th>
+                  <th>Outcome</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <tr
+                    key={item.id}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`Open audit event ${item.eventLabel}`}
+                    onClick={() => setSelected(item)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setSelected(item);
+                      }
+                    }}
+                  >
+                    <td>{formatLagosDisplayDateTime(item.occurredAt) ?? "—"}</td>
+                    <td>{item.actorName}</td>
+                    <td>{item.eventLabel}</td>
+                    <td>{item.moduleLabel}</td>
+                    <td>{item.requestReference ?? "—"}</td>
+                    <td>
+                      <RackStatus tone={item.outcomeTone}>{item.outcomeLabel}</RackStatus>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </RackTableScroll>
+        ) : null}
+      </RackDataTable>
+
+      {selected ? (
+        <div className="overlay" onClick={() => setSelected(null)} role="presentation">
+          <aside className="drawer" onClick={(event) => event.stopPropagation()} aria-label="Audit event details">
+            <button
+              type="button"
+              className="icon-btn close-btn"
+              aria-label="Close audit details"
+              onClick={() => setSelected(null)}
+            >
+              <RackIcon name="close" />
+            </button>
+            <div className="eyebrow">Audit event</div>
+            <h2>{selected.eventLabel}</h2>
+            <RackStatus tone={selected.outcomeTone}>{selected.outcomeLabel}</RackStatus>
+            <div className="event-line">
+              <span>
+                <RackIcon name="history" />
+              </span>
+              <div>
+                <strong>{formatLagosDisplayDateTime(selected.occurredAt) ?? "—"}</strong>
+                <small>Recorded by Rack Centre Visitor Operations</small>
+              </div>
+            </div>
+            <dl className="event-details">
               <dt>Actor</dt>
               <dd>{selected.actorName}</dd>
-              <dt>Status</dt>
-              <dd>
-                <span className={`badge ${selected.tone}`.trim()}>
-                  <span className="badge-dot" />
-                  {selected.status}
-                </span>
-              </dd>
-              <dt>Details</dt>
+              <dt>Action</dt>
               <dd>{selected.details}</dd>
+              <dt>Module</dt>
+              <dd>{selected.moduleLabel}</dd>
+              <dt>Reference</dt>
+              <dd>
+                {selected.requestReference ? (
+                  selected.links.find((link) => link.label === "Access request") ? (
+                    <Link
+                      className="link"
+                      href={selected.links.find((link) => link.label === "Access request")!.href}
+                    >
+                      {selected.requestReference}
+                    </Link>
+                  ) : (
+                    selected.requestReference
+                  )
+                ) : (
+                  "Not recorded"
+                )}
+              </dd>
+              <dt>Outcome</dt>
+              <dd>{selected.outcomeLabel}</dd>
+              {selected.facts.slice(0, 6).map((fact) => (
+                <div key={fact.label}>
+                  <dt>{fact.label}</dt>
+                  <dd>{fact.value}</dd>
+                </div>
+              ))}
             </dl>
-            <h3>Metadata</h3>
-            {selected.facts.length === 0 ? (
-              <p className="table-subtitle">No extra detail was recorded for this event.</p>
-            ) : (
-              <dl className="rc-fields">
-                {selected.facts.map((fact) => (
-                  <div key={fact.label}>
-                    <dt>{fact.label}</dt>
-                    <dd>{fact.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            <h3>Related records</h3>
-            {selected.links.length === 0 ? (
-              <p className="table-subtitle">No related records are available for this event.</p>
-            ) : (
-              <div className="heading-actions">
+            {selected.links.length > 0 ? (
+              <div className="heading-actions" style={{ marginTop: 18 }}>
                 {selected.links.map((link) => (
                   <Link key={link.label} href={link.href} className="outline-btn">
                     {link.label}
                   </Link>
                 ))}
               </div>
-            )}
-          </div>
-        ) : null}
-      </Drawer>
+            ) : null}
+          </aside>
+        </div>
+      ) : null}
     </RackCentreScreen>
-  );
-}
-
-function SummaryCard({ label, value }: { label: string; value: number }) {
-  return (
-    <article className="metric-card">
-      <div className="metric-top">
-        <span>{label}</span>
-      </div>
-      <div className="metric-value">{value}</div>
-    </article>
   );
 }

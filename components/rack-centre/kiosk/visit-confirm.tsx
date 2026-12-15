@@ -21,6 +21,7 @@ import {
 import { ensureHidFingerprintSdkLoaded } from "@/lib/devices/fingerprint/browser/hid-fingerprint-client";
 import { formatAccessClock } from "@/lib/rack-centre/access-window";
 import { runKioskCheckIn } from "@/lib/kiosk/kiosk-check-in-workflow";
+import { recordKioskTiming } from "@/lib/api/operational-reports";
 import {
   endKioskTiming,
   newKioskTimingSessionId,
@@ -389,10 +390,24 @@ export function RackCentreVisitConfirm({
       endKioskTiming(timingSessionRef.current, "biostar_to_checkin", {
         outcome: outcome.kind,
       });
-      endKioskTiming(timingSessionRef.current, "qr_to_checkin_total", {
+      const totalMark = endKioskTiming(timingSessionRef.current, "qr_to_checkin_total", {
         outcome: outcome.kind,
       });
       if (outcome.kind === "checked-in") {
+        if (totalMark) {
+          void recordKioskTiming({
+            visitId: selected.visit.id,
+            durationMs: totalMark.durationMs,
+            stage: "qr_to_checkin_total",
+            preCheckInCompleted: Boolean(
+              profile?.activity?.some((row) => /pre-check/i.test(row.label)),
+            ),
+            returning: (profile?.visits?.length ?? 0) > 1,
+            sessionId: timingSessionRef.current,
+          }).catch(() => {
+            // Measurement persistence must not block the visitor journey.
+          });
+        }
         const stamped = outcome.visit.checkedInAt
           ? formatAccessClock(new Date(outcome.visit.checkedInAt))
           : formatLagosStamp(new Date().toISOString());
@@ -478,10 +493,24 @@ export function RackCentreVisitConfirm({
       endKioskTiming(timingSessionRef.current, "biostar_to_checkin", {
         outcome: outcome.kind,
       });
-      endKioskTiming(timingSessionRef.current, "qr_to_checkin_total", {
+      const totalMark = endKioskTiming(timingSessionRef.current, "qr_to_checkin_total", {
         outcome: outcome.kind,
       });
       if (outcome.kind === "checked-in") {
+        if (totalMark) {
+          void recordKioskTiming({
+            visitId: selected.visit.id,
+            durationMs: totalMark.durationMs,
+            stage: "qr_to_checkin_total",
+            preCheckInCompleted: Boolean(
+              profile?.activity?.some((row) => /pre-check/i.test(row.label)),
+            ),
+            returning: (profile?.visits?.length ?? 0) > 1,
+            sessionId: timingSessionRef.current,
+          }).catch(() => {
+            // Measurement persistence must not block the visitor journey.
+          });
+        }
         const stamped = outcome.visit.checkedInAt
           ? formatAccessClock(new Date(outcome.visit.checkedInAt))
           : formatLagosStamp(new Date().toISOString());

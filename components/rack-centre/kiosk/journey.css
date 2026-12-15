@@ -210,3 +210,13 @@
     max-width: 100%;
   }
 }
+
+[data-product="rack-centre"] .rc-kiosk-embed {
+  min-height: calc(100vh - 120px);
+  padding: 12px 8px 24px;
+}
+
+[data-product="rack-centre"] .kiosk-actions button[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

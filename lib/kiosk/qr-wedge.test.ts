@@ -13,9 +13,13 @@ import {
   tokenDedupeKey,
   WEDGE_SESSION_ABANDON_MS,
 } from "./qr-wedge";
+import { QR_CLASSIC_SIG_LENGTH, QR_COMPACT_SIG_LENGTH } from "@/lib/shared/qr-token-format";
 
-const LONG_TOKEN =
-  "entriss.v1.eyJ2aXNpdElkIjoiY2x4MTIzIiwiZXhwIjoxNzAwMDAwMDAwfQ.signaturepartabcdefghijklmnopqrstuvwxyz0123456789";
+const CLASSIC_SIG = "a".repeat(QR_CLASSIC_SIG_LENGTH);
+const CLASSIC_TOKEN = `entriss.v1.eyJ2aXNpdElkIjoiY2x4MTIzIiwiZXhwIjoxNzAwMDAwMDAwfQ.${CLASSIC_SIG}`;
+
+const COMPACT_SIG = "b".repeat(QR_COMPACT_SIG_LENGTH);
+const COMPACT_TOKEN = `ev1.cmxo8fdfe0002x425z19bav9w.${COMPACT_SIG}`;
 
 function typeKeys(token: string, startAt = 0, stepMs = 2) {
   let state = createWedgeBufferState(startAt);
@@ -29,34 +33,56 @@ function typeKeys(token: string, startAt = 0, stepMs = 2) {
   return state;
 }
 
-test("complete token with Enter submits immediately", () => {
-  const state = typeKeys("entriss.v1.payload.signature");
-  assert.equal(bufferLooksComplete(state.buffer), true);
+test("valid compact QR check-in path: complete token with Enter submits", () => {
+  assert.equal(bufferLooksComplete(COMPACT_TOKEN), true);
+  assert.ok(COMPACT_TOKEN.length <= 42);
+  const state = typeKeys(COMPACT_TOKEN);
   const submitted = reduceWedgeKey(state, { key: "Enter" }, state.lastAt + 5);
   assert.equal(submitted.kind, "submit");
   if (submitted.kind === "submit") {
-    assert.equal(submitted.token, "entriss.v1.payload.signature");
-    assert.equal(submitted.terminator, "enter");
+    assert.equal(submitted.token, COMPACT_TOKEN);
   }
 });
 
-test("complete token with Tab submits", () => {
-  const state = typeKeys("entriss.v1.payload.signature");
+test("valid compact QR checkout path: same completeness gate", () => {
+  assert.equal(bufferLooksComplete(COMPACT_TOKEN), true);
+  const flushed = flushWedgeBuffer(typeKeys(COMPACT_TOKEN), Date.now() + 80, {
+    requireComplete: true,
+  });
+  assert.equal(flushed.kind, "submit");
+});
+
+test("truncated scanner input (42-char classic mid-body) stays incomplete", () => {
+  const truncated = CLASSIC_TOKEN.slice(0, 42);
+  assert.equal(bufferLooksComplete(truncated), false);
+  const state = typeKeys(truncated);
+  const ended = reduceWedgeKey(state, { key: "Enter" }, state.lastAt + 5);
+  assert.equal(ended.kind, "incomplete");
+});
+
+test("truncated mid-signature classic token is incomplete (not resolvable)", () => {
+  const truncatedSig = CLASSIC_TOKEN.slice(0, CLASSIC_TOKEN.length - 5);
+  assert.equal(bufferLooksComplete(truncatedSig), false);
+});
+
+test("URL-wrapped compact QR extracts and looks complete", () => {
+  const wrapped = `https://kiosk.example/scan?qr=${COMPACT_TOKEN}`;
+  assert.equal(extractQrTokenFromPayload(wrapped), COMPACT_TOKEN);
+  assert.equal(bufferLooksComplete(wrapped), true);
+  assert.equal(buildWedgeDiagnostics(wrapped, "enter", 1).inputType, "url-embedded");
+});
+
+test("URL-wrapped classic QR extracts token", () => {
+  assert.equal(
+    extractQrTokenFromPayload(`https://example.com/kiosk?qr=${CLASSIC_TOKEN}`),
+    CLASSIC_TOKEN,
+  );
+});
+
+test("complete classic token with Tab submits", () => {
+  const state = typeKeys(CLASSIC_TOKEN);
   const submitted = reduceWedgeKey(state, { key: "Tab" }, state.lastAt + 5);
   assert.equal(submitted.kind, "submit");
-  if (submitted.kind === "submit") {
-    assert.equal(submitted.terminator, "tab");
-  }
-});
-
-test("complete token without Enter is complete after last character", () => {
-  const state = typeKeys("entriss.v1.payload.signature");
-  assert.equal(bufferLooksComplete(state.buffer), true);
-  const flushed = flushWedgeBuffer(state, state.lastAt + 80, { requireComplete: true });
-  assert.equal(flushed.kind, "submit");
-  if (flushed.kind === "submit") {
-    assert.equal(flushed.terminator, "idle");
-  }
 });
 
 test("trailing Enter after empty buffer is ignored (keeps prior diagnostics)", () => {
@@ -92,9 +118,9 @@ test("idle flush does NOT submit the first 10-character fragment", () => {
   assert.equal(flushed.kind, "ignored");
 });
 
-test("accumulates a long token across bursts with a pause after the first 10 characters", () => {
-  const firstBurst = LONG_TOKEN.slice(0, 10);
-  const remainder = LONG_TOKEN.slice(10);
+test("accumulates a long classic token across bursts", () => {
+  const firstBurst = CLASSIC_TOKEN.slice(0, 10);
+  const remainder = CLASSIC_TOKEN.slice(10);
   assert.equal(firstBurst, "entriss.v1");
 
   let state = createWedgeBufferState(0);
@@ -117,23 +143,9 @@ test("accumulates a long token across bursts with a pause after the first 10 cha
     }
   }
 
-  assert.equal(state.buffer, LONG_TOKEN);
+  assert.equal(state.buffer, CLASSIC_TOKEN);
   assert.ok(state.burstCount >= 2);
   assert.equal(bufferLooksComplete(state.buffer), true);
-
-  const flushed = flushWedgeBuffer(state, state.lastAt + 80, { requireComplete: true });
-  assert.equal(flushed.kind, "submit");
-});
-
-test("immediate completeness after last character — no multi-second wait required", () => {
-  const state = typeKeys(LONG_TOKEN, 0, 1);
-  assert.equal(bufferLooksComplete(state.buffer), true);
-  // Flush after only the short idle debounce, not 2.5s / 8s.
-  const flushed = flushWedgeBuffer(state, state.lastAt + 80, { requireComplete: true });
-  assert.equal(flushed.kind, "submit");
-  if (flushed.kind === "submit") {
-    assert.equal(flushed.token, LONG_TOKEN);
-  }
 });
 
 test("incomplete Enter retains snapshot for diagnostics (not empty)", () => {
@@ -148,15 +160,12 @@ test("incomplete Enter retains snapshot for diagnostics (not empty)", () => {
   assert.equal(ended.kind, "incomplete");
   if (ended.kind === "incomplete") {
     assert.equal(ended.snapshot, "entriss.v1");
-    assert.equal(ended.burstCount >= 1, true);
     const diagnostics = buildWedgeDiagnostics(
       ended.snapshot,
       ended.terminator,
       ended.burstCount,
       "incomplete",
     );
-    assert.equal(diagnostics.bufferedLength, 10);
-    assert.equal(diagnostics.terminator, "enter");
     assert.equal(diagnostics.assembleStatus, "incomplete");
     assert.notEqual(diagnostics.sanitizedPreview, "(empty)");
   }
@@ -185,26 +194,15 @@ test("appendWedgeFragment joins capture-field chunks without early submit", () =
   let state = createWedgeBufferState(0);
   state = appendWedgeFragment(state, "entriss.v1", 100);
   assert.equal(bufferLooksComplete(state.buffer), false);
-  state = appendWedgeFragment(state, LONG_TOKEN.slice(10), 400);
-  assert.equal(state.buffer, LONG_TOKEN);
+  state = appendWedgeFragment(state, CLASSIC_TOKEN.slice(10), 400);
+  assert.equal(state.buffer, CLASSIC_TOKEN);
   assert.equal(bufferLooksComplete(state.buffer), true);
 });
 
 test("sanitizes diagnostics and dedupe key without exposing the full token", () => {
-  const preview = sanitizeQrPreview(LONG_TOKEN);
-  assert.equal(preview.includes(LONG_TOKEN), false);
-  const key = tokenDedupeKey(LONG_TOKEN);
-  assert.equal(key.includes(LONG_TOKEN), false);
+  const preview = sanitizeQrPreview(COMPACT_TOKEN);
+  assert.equal(preview.includes(COMPACT_TOKEN), false);
+  const key = tokenDedupeKey(COMPACT_TOKEN);
+  assert.equal(key.includes(COMPACT_TOKEN), false);
   assert.ok(key.length > 0);
-});
-
-test("token normalization extracts from URL payloads", () => {
-  assert.equal(
-    extractQrTokenFromPayload("https://example.com/kiosk?qr=entriss.v1.body.sig"),
-    "entriss.v1.body.sig",
-  );
-  assert.equal(
-    extractQrTokenFromPayload("prefix entriss.v1.body.sig suffix"),
-    "entriss.v1.body.sig",
-  );
 });

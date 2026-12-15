@@ -102,7 +102,7 @@ export const RACK_CENTRE_NAV_GROUPS: RackCentreNavGroup[] = [
         label: "Settings",
         href: "/dashboard/settings",
         implemented: true,
-        permissions: [PERMISSIONS.VISITOR_READ],
+        permissions: [PERMISSIONS.USER_MANAGE, PERMISSIONS.BRANCH_MANAGE],
       },
     ],
   },

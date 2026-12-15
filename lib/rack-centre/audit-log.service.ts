@@ -7,7 +7,9 @@ import {
   asMetadata,
   auditCategoryLabel,
   auditEntryMatches,
-  lagosDayBounds,
+  auditModuleLabel,
+  auditOutcomePresentation,
+  auditStatusTone,
   presentAuditEntry,
   type AuditCategory,
   type AuditLogEntry,
@@ -24,6 +26,7 @@ export interface AuditLogFilters {
   request?: string | null;
   actor?: string | null;
   status?: string | null;
+  module?: string | null;
   q?: string | null;
   page?: number;
   pageSize?: number;
@@ -43,6 +46,7 @@ export interface AuditLogPage {
   };
   events: Array<{ code: string; label: string }>;
   statuses: string[];
+  modules: string[];
 }
 
 interface StoredRow {
@@ -82,6 +86,7 @@ function filtersOf(input: AuditLogFilters) {
     request: clean(input.request),
     actor: clean(input.actor),
     status: clean(input.status),
+    module: clean(input.module),
     q: clean(input.q),
   };
 }
@@ -404,15 +409,6 @@ function personName(visitor: { firstName: string; lastName: string }) {
   return `${visitor.firstName} ${visitor.lastName}`.trim();
 }
 
-function countSummary(entries: AuditLogEntry[]) {
-  return {
-    audit: entries.length,
-    visitor: entries.filter((entry) => entry.category === "visitor").length,
-    hse: entries.filter((entry) => entry.category === "hse").length,
-    identity: entries.filter((entry) => entry.category === "identity").length,
-  };
-}
-
 export async function listOperationalAudit(
   ctx: TenantContext,
   input: AuditLogFilters,
@@ -421,21 +417,19 @@ export async function listOperationalAudit(
   const pageSize = Math.min(Math.max(input.pageSize ?? AUDIT_PAGE_SIZE, 1), 100);
   const page = Math.max(input.page ?? 1, 1);
   const textFilters = filtersOf(input);
-  const today = lagosDayBounds();
-  const [register, todayRows] = await Promise.all([
-    loadRows(ctx.organizationId, {
-      start: parseDate(input.dateFrom, false),
-      end: parseDate(input.dateTo, true),
-    }),
-    loadRows(ctx.organizationId, { start: today.start, end: today.end }),
-  ]);
-  const [entries, todayEntries] = await Promise.all([
-    presentRows(ctx.organizationId, register.rows),
-    presentRows(ctx.organizationId, todayRows.rows),
-  ]);
+  const register = await loadRows(ctx.organizationId, {
+    start: parseDate(input.dateFrom, false),
+    end: parseDate(input.dateTo, true),
+  });
+  const entries = await presentRows(ctx.organizationId, register.rows);
   const filtered = entries.filter((entry) => auditEntryMatches(entry, textFilters));
-  const summaryEntries = todayEntries.filter((entry) => auditEntryMatches(entry, textFilters));
   const start = (page - 1) * pageSize;
+  const modules = [
+    ...new Set(Object.keys(AUDIT_EVENTS).map((code) => {
+      const definition = AUDIT_EVENTS[code]!;
+      return auditModuleLabel(definition.category, code);
+    })),
+  ].sort();
 
   return {
     items: filtered.slice(start, start + pageSize),
@@ -443,12 +437,19 @@ export async function listOperationalAudit(
     page,
     pageSize,
     truncated: register.truncated,
-    summary: countSummary(summaryEntries),
+    summary: { audit: 0, visitor: 0, hse: 0, identity: 0 },
     events: Object.entries(AUDIT_EVENTS).map(([code, definition]) => ({
       code,
       label: definition.label,
     })),
-    statuses: [...new Set(Object.values(AUDIT_EVENTS).map((definition) => definition.status))],
+    statuses: [
+      ...new Set(
+        Object.values(AUDIT_EVENTS).map((definition) =>
+          auditOutcomePresentation(definition.status, auditStatusTone(definition.status)).label,
+        ),
+      ),
+    ].sort(),
+    modules,
   };
 }
 

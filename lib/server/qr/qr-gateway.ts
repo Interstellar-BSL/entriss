@@ -88,6 +88,21 @@ export async function resolveVisitFromQrGateway(
 
     const resolvedVisit: VisitWithRelations = visit;
 
+    if (
+      resolvedVisit.qrExpiresAt &&
+      resolvedVisit.qrExpiresAt.getTime() <= Date.now()
+    ) {
+      await logInvalidQrAttempt(
+        ctx,
+        token,
+        action,
+        "QR expired on visit record",
+        meta,
+        resolvedVisit.id,
+      );
+      throw new QRError("QR_EXPIRED");
+    }
+
     if (resolvedVisit.qrToken && resolvedVisit.qrToken !== token) {
       await logInvalidQrAttempt(
         ctx,

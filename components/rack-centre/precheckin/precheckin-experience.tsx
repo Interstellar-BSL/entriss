@@ -349,7 +349,7 @@ export function PreCheckInExperience({ token }: { token: string }) {
     }
 
     if (draft.step === 3) {
-      if (!draft.safetyAcknowledged && hse?.status !== "Completed") {
+      if (!draft.safetyAcknowledged && hse?.status !== "Valid") {
         setNotice("Complete the site safety induction.");
         return;
       }
@@ -664,7 +664,7 @@ export function PreCheckInExperience({ token }: { token: string }) {
                       {hse?.title ?? "Site safety induction"}, version {hse?.courseVersion ?? "1"}.
                       Completing this step records an induction valid for {hse?.validityDays ?? 365} days.
                     </p>
-                    {hse?.status === "Completed" && hse.validUntil ? (
+                    {hse?.status === "Valid" && hse.validUntil ? (
                       <p>HSE valid until {formatVisitDay(hse.validUntil)}. The induction is not shown again.</p>
                     ) : hse?.status === "Expired" ? (
                       <p>The previous induction has expired. A new HSE completion is required before this visit.</p>
@@ -677,7 +677,7 @@ export function PreCheckInExperience({ token }: { token: string }) {
                     <label className="check-row">
                       <input
                         type="checkbox"
-                        checked={draft.safetyAcknowledged || hse?.status === "Completed"}
+                        checked={draft.safetyAcknowledged || hse?.status === "Valid"}
                         onChange={(event) => update({ safetyAcknowledged: event.target.checked })}
                       />
                       I have completed the site safety induction

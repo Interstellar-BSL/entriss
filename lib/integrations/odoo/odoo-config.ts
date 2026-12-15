@@ -82,6 +82,15 @@ export function isOdooWriteConfigured(): boolean {
   return Boolean(getOdooBaseUrl() && getOdooWriteToken());
 }
 
+/**
+ * Explicit gate for one-off LIVE outbound ops while org mode stays SIMULATED.
+ * Set ODOO_AUTHORIZED_LIVE_OPS=1 for controlled staging validation only.
+ */
+export function isAuthorizedLiveOutboundEnabled(): boolean {
+  const value = readEnv("ODOO_AUTHORIZED_LIVE_OPS")?.toLowerCase();
+  return value === "1" || value === "true" || value === "yes";
+}
+
 export function requireOdooWriteToken(): string {
   const token = getOdooWriteToken();
   if (!token) {

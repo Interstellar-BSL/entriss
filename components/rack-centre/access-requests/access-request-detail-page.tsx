@@ -224,6 +224,12 @@ export function AccessRequestDetailPage() {
   }
 
   const status = record ? requestWindowStatus(record) : null;
+  const canAddVisitor =
+    canRegisterVisitors &&
+    Boolean(status) &&
+    status!.label !== "Expired" &&
+    status!.label !== "Cancelled" &&
+    status!.label !== "Archived";
   const visitorNames = new Map(record?.visitors.map((visitor) => [visitor.visitorId, visitor.name]) ?? []);
 
   return (
@@ -262,8 +268,14 @@ export function AccessRequestDetailPage() {
               <button
                 type="button"
                 className="btn primary"
-                disabled={!canRegisterVisitors}
-                title={canRegisterVisitors ? undefined : "You do not have permission to add visitors."}
+                disabled={!canAddVisitor}
+                title={
+                  canAddVisitor
+                    ? undefined
+                    : !canRegisterVisitors
+                      ? "You do not have permission to add visitors."
+                      : "Visitors can only be added to an approved request inside its access window."
+                }
                 onClick={() => router.push(`/access-requests/batch?request=${record.id}`)}
               >
                 <RackIcon name="plus" />
@@ -398,8 +410,14 @@ export function AccessRequestDetailPage() {
                 <button
                   type="button"
                   className="btn"
-                  disabled={!canRegisterVisitors}
-                  title={canRegisterVisitors ? undefined : "You do not have permission to add visitors."}
+                  disabled={!canAddVisitor}
+                  title={
+                    canAddVisitor
+                      ? undefined
+                      : !canRegisterVisitors
+                        ? "You do not have permission to add visitors."
+                        : "Visitors can only be added to an approved request inside its access window."
+                  }
                   onClick={() => router.push(`/access-requests/batch?request=${record.id}`)}
                 >
                   <RackIcon name="plus" />

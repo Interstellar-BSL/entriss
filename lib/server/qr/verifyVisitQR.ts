@@ -26,7 +26,7 @@ export function verifyVisitQR(
   token: string,
   expectedOrganizationId?: string,
 ): VerifyVisitQRResult {
-  const payload = decodeVisitQrToken(token);
+  const payload = decodeVisitQrToken(token, expectedOrganizationId);
   const organizationId = resolvePayloadOrganizationId(payload);
   const expiresAt = new Date(payload.exp * 1000);
 

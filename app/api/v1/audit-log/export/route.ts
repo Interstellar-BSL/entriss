@@ -1,9 +1,9 @@
 import { withTenant } from "@/lib/api/with-tenant";
 import { exportOperationalAudit } from "@/lib/rack-centre/audit-log.service";
 import type { AuditLogEntry } from "@/lib/rack-centre/audit-log";
-import { formatDisplayDateTime } from "@/lib/datetime/display";
+import { formatLagosDisplayDateTime } from "@/lib/datetime/display";
 
-const HEADERS = ["Date", "Event", "Visitor", "Request", "Actor", "Status", "Details"];
+const HEADERS = ["Date & time", "User", "Action", "Module", "Reference", "Outcome", "Details"];
 
 function filters(url: URL) {
   return {
@@ -14,18 +14,19 @@ function filters(url: URL) {
     request: url.searchParams.get("request"),
     actor: url.searchParams.get("actor"),
     status: url.searchParams.get("status"),
+    module: url.searchParams.get("module"),
     q: url.searchParams.get("q"),
   };
 }
 
 function cells(entry: AuditLogEntry): string[] {
   return [
-    formatDisplayDateTime(entry.occurredAt) ?? entry.occurredAt,
-    entry.eventLabel,
-    entry.visitorName ?? "",
-    entry.requestReference ?? "",
+    formatLagosDisplayDateTime(entry.occurredAt) ?? entry.occurredAt,
     entry.actorName,
-    entry.status,
+    entry.eventLabel,
+    entry.moduleLabel,
+    entry.requestReference ?? "",
+    entry.outcomeLabel,
     entry.details,
   ];
 }

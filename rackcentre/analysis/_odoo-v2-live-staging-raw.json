@@ -1,0 +1,52 @@
+{
+  "generatedAt": "2026-12-13T21:20:03.114Z",
+  "externalRef": "entriss-live-20261213",
+  "host": {
+    "host": "rack-centre-limited-staging-v17-43039015.dev.odoo.com",
+    "staging": true,
+    "configured": true,
+    "writeTokenPresent": true,
+    "writeConfigured": true,
+    "writeTokenLength": 43,
+    "accessRequestBasePath": "/api/access_request"
+  },
+  "readProbe": {
+    "ok": true,
+    "count": 1,
+    "total": 22501
+  },
+  "requestSearch": {
+    "collected": 545,
+    "activeCount": 42,
+    "notEndedCount": 42,
+    "selection": "currently_active_window"
+  },
+  "request": {
+    "reference": "REQ0000057848",
+    "organization": "FCMB",
+    "startDate": "2026-11-14T17:14:00.000Z",
+    "endDate": "2026-12-14T16:08:00.000Z",
+    "visitorCountBefore": 5,
+    "currentlyActive": true
+  },
+  "outboundBefore": {
+    "available": false,
+    "reason": "Your account or project has exceeded the quota. Upgrade your plan to increase limits."
+  },
+  "modeSwitch": {
+    "ok": false,
+    "note": "Database unavailable for mode switch; LIVE write path exercised via write client."
+  },
+  "addVisitor": {
+    "failed": true,
+    "status": 503,
+    "code": "write_not_enabled",
+    "retryable": false,
+    "message": "Writing through the API is not switched on for this server. Contact Rack Centre."
+  },
+  "remainingIssues": [
+    "Staging Odoo rejected the write. Entriss did not fabricate success.",
+    "Confirm Rack Centre has enabled API writes on this staging host for the write token.",
+    "ODOO_WRITE_TOKEN must be the dedicated write credential, not only the read token."
+  ]
+}

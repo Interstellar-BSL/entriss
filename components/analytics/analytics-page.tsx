@@ -2,29 +2,18 @@
 
 import { useEffect, useState } from "react";
 
-import { RackIcon } from "@/components/rack-centre/shell/icon";
-import { AuditActivityReport } from "@/components/rack-centre/audit/audit-activity-report";
-import { HseCompletionReport } from "@/components/rack-centre/hse/hse-completion-report";
-import { RackCentreScreen } from "@/components/rack-centre/screen";
+import { ReportsAnalyticsPage } from "@/components/rack-centre/reports/reports-analytics-page";
 import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { AnalyticsDashboard } from "@/components/analytics/analytics-dashboard";
 import { AuditReportsPanel } from "@/components/analytics/audit-reports-panel";
 import { BranchAnalyticsPanel } from "@/components/analytics/branch-analytics-panel";
 import { ExportCenter } from "@/components/analytics/export-center";
 import { HostAnalyticsPanel } from "@/components/analytics/host-analytics-panel";
-import { VisitorMixReport } from "@/components/analytics/visitor-mix-report";
 import { Button } from "@/components/ui/button";
 import { listBranches, type BranchSummary } from "@/lib/api/branches";
 import { cn } from "@/lib/utils/cn";
 
-type AnalyticsTab =
-  | "dashboard"
-  | "branches"
-  | "hosts"
-  | "exports"
-  | "audit"
-  | "audit-activity"
-  | "hse";
+type AnalyticsTab = "dashboard" | "branches" | "hosts" | "exports" | "audit";
 
 const TABS: Array<{ id: AnalyticsTab; label: string }> = [
   { id: "dashboard", label: "Dashboard" },
@@ -32,44 +21,6 @@ const TABS: Array<{ id: AnalyticsTab; label: string }> = [
   { id: "hosts", label: "Hosts" },
   { id: "audit", label: "Audit" },
   { id: "exports", label: "Exports" },
-];
-
-const REPORTS: Array<{ id: AnalyticsTab; label: string; summary: string }> = [
-  {
-    id: "dashboard",
-    label: "Floor activity",
-    summary: "Arrivals, people on site, and departures.",
-  },
-  {
-    id: "hosts",
-    label: "Host load",
-    summary: "Which hosts are receiving visitors.",
-  },
-  {
-    id: "branches",
-    label: "Site activity",
-    summary: "Movement at each Rack Centre location.",
-  },
-  {
-    id: "audit",
-    label: "Operational record",
-    summary: "Actions recorded for this workspace.",
-  },
-  {
-    id: "audit-activity",
-    label: "Audit Activity",
-    summary: "Event counts, types, and categories from the audit log.",
-  },
-  {
-    id: "hse",
-    label: "Induction completions",
-    summary: "Who finished the site induction, the request, and when it expires.",
-  },
-  {
-    id: "exports",
-    label: "Downloads",
-    summary: "Visit and audit files for operations.",
-  },
 ];
 
 export function AnalyticsPage() {
@@ -80,91 +31,16 @@ export function AnalyticsPage() {
   const [refreshNonce, setRefreshNonce] = useState(0);
 
   useEffect(() => {
+    if (rackCentre) {
+      return;
+    }
     void listBranches()
       .then((response) => setBranches(response.items))
       .finally(() => setBranchesLoading(false));
-  }, []);
-
-  const panel = (
-    <>
-      {tab === "dashboard" ? (
-        <AnalyticsDashboard
-          branches={branches}
-          branchesLoading={branchesLoading}
-          refreshNonce={refreshNonce}
-        />
-      ) : null}
-      {tab === "branches" ? (
-        <BranchAnalyticsPanel
-          branches={branches}
-          branchesLoading={branchesLoading}
-          refreshNonce={refreshNonce}
-        />
-      ) : null}
-      {tab === "hosts" ? (
-        <HostAnalyticsPanel
-          branches={branches}
-          branchesLoading={branchesLoading}
-          refreshNonce={refreshNonce}
-        />
-      ) : null}
-      {tab === "audit" ? (
-        <AuditReportsPanel
-          branches={branches}
-          branchesLoading={branchesLoading}
-          refreshNonce={refreshNonce}
-        />
-      ) : null}
-      {tab === "audit-activity" ? <AuditActivityReport /> : null}
-      {tab === "hse" ? <HseCompletionReport /> : null}
-      {tab === "exports" ? (
-        <ExportCenter branches={branches} branchesLoading={branchesLoading} />
-      ) : null}
-    </>
-  );
+  }, [rackCentre]);
 
   if (rackCentre) {
-    const selected = REPORTS.find((report) => report.id === tab) ?? REPORTS[0];
-    return (
-      <RackCentreScreen
-        section="Insights"
-        title="Reports & Analytics"
-        description="How the floor is moving: new and returning visitors, hosts, sites, and the record of what staff did."
-        actions={
-          <button
-            type="button"
-            className="outline-btn"
-            onClick={() => setRefreshNonce((value) => value + 1)}
-          >
-            Refresh
-          </button>
-        }
-      >
-        <VisitorMixReport refreshNonce={refreshNonce} />
-        <div className="report-layout">
-          <aside className="report-nav" aria-label="Report library">
-            {REPORTS.map((report) => (
-              <button
-                key={report.id}
-                type="button"
-                className={tab === report.id ? "active" : undefined}
-                onClick={() => setTab(report.id)}
-              >
-                {report.label}
-                <RackIcon name="chevron" size={14} />
-              </button>
-            ))}
-          </aside>
-          <section className="panel rc-report">
-            <h2>{selected.label}</h2>
-            <p className="rc-library-summary">{selected.summary}</p>
-            <div key={tab} className="rc-panel-swap">
-              {panel}
-            </div>
-          </section>
-        </div>
-      </RackCentreScreen>
-    );
+    return <ReportsAnalyticsPage />;
   }
 
   return (
@@ -207,7 +83,37 @@ export function AnalyticsPage() {
         ))}
       </nav>
 
-      {panel}
+      {tab === "dashboard" ? (
+        <AnalyticsDashboard
+          branches={branches}
+          branchesLoading={branchesLoading}
+          refreshNonce={refreshNonce}
+        />
+      ) : null}
+      {tab === "branches" ? (
+        <BranchAnalyticsPanel
+          branches={branches}
+          branchesLoading={branchesLoading}
+          refreshNonce={refreshNonce}
+        />
+      ) : null}
+      {tab === "hosts" ? (
+        <HostAnalyticsPanel
+          branches={branches}
+          branchesLoading={branchesLoading}
+          refreshNonce={refreshNonce}
+        />
+      ) : null}
+      {tab === "audit" ? (
+        <AuditReportsPanel
+          branches={branches}
+          branchesLoading={branchesLoading}
+          refreshNonce={refreshNonce}
+        />
+      ) : null}
+      {tab === "exports" ? (
+        <ExportCenter branches={branches} branchesLoading={branchesLoading} />
+      ) : null}
     </div>
   );
 }

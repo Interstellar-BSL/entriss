@@ -23,7 +23,11 @@ export const APP_NAV_ITEMS: NavItemDefinition[] = [
     permissions: [PERMISSIONS.VISIT_CHECK_IN],
   },
   { href: "/analytics", label: "Analytics", permissions: [PERMISSIONS.VISITOR_READ] },
-  { href: "/dashboard/settings", label: "Settings", permissions: [PERMISSIONS.VISITOR_READ] },
+  {
+    href: "/dashboard/settings",
+    label: "Settings",
+    permissions: [PERMISSIONS.USER_MANAGE, PERMISSIONS.BRANCH_MANAGE],
+  },
 ];
 
 export function hasAnyPermission(
@@ -67,11 +71,18 @@ export const ROUTE_PERMISSION_RULES: Array<{
   { prefix: "/hosts", permissions: [PERMISSIONS.USER_MANAGE] },
   { prefix: "/visitors", permissions: [PERMISSIONS.VISITOR_READ] },
   { prefix: "/hse", permissions: [PERMISSIONS.VISITOR_READ] },
+  { prefix: "/audit", permissions: [PERMISSIONS.AUDIT_READ] },
   { prefix: "/settings/branches", permissions: [PERMISSIONS.BRANCH_MANAGE] },
   { prefix: "/settings/users", permissions: [PERMISSIONS.USER_MANAGE] },
   { prefix: "/settings/invites", permissions: [PERMISSIONS.INVITE_LIST] },
-  { prefix: "/settings", permissions: [PERMISSIONS.VISITOR_READ] },
-  { prefix: "/dashboard/settings", permissions: [PERMISSIONS.VISITOR_READ] },
+  {
+    prefix: "/settings",
+    permissions: [PERMISSIONS.USER_MANAGE, PERMISSIONS.BRANCH_MANAGE],
+  },
+  {
+    prefix: "/dashboard/settings",
+    permissions: [PERMISSIONS.USER_MANAGE, PERMISSIONS.BRANCH_MANAGE],
+  },
   { prefix: "/notifications", permissions: [PERMISSIONS.VISITOR_READ] },
   { prefix: "/", permissions: [PERMISSIONS.VISITOR_READ] },
 ];

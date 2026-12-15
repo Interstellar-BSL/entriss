@@ -18,14 +18,14 @@ export const HSE_AUDIT = {
 
 export type HseStoredStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED" | "EXPIRED";
 
-export type HseDisplayStatus = "Not started" | "In progress" | "Completed" | "Expired";
+export type HseDisplayStatus = "Not started" | "In progress" | "Valid" | "Expired";
 
 export function hseStatusLabel(status: HseStoredStatus): HseDisplayStatus {
   switch (status) {
     case "IN_PROGRESS":
       return "In progress";
     case "COMPLETED":
-      return "Completed";
+      return "Valid";
     case "EXPIRED":
       return "Expired";
     default:
@@ -42,7 +42,7 @@ export function hseDisplayStatus(input: {
     if (!input.validUntil || input.validUntil.getTime() < input.now.getTime()) {
       return "Expired";
     }
-    return "Completed";
+    return "Valid";
   }
   return hseStatusLabel(input.status);
 }
@@ -64,7 +64,7 @@ export function hseAllowsCheckIn(input: {
       status: input.status,
       validUntil: input.validUntil,
       now: input.now,
-    }) === "Completed"
+    }) === "Valid"
   );
 }
 
@@ -76,6 +76,7 @@ export function addValidityDays(from: Date, days: number): Date {
 
 export function hseCompletionNotice(input: {
   visitorName: string;
+  company?: string | null;
   requestReference: string | null;
   completedAt: string | null;
   expiresAt: string | null;
@@ -87,6 +88,7 @@ export function hseCompletionNotice(input: {
     title: "Induction completed",
     body: [
       input.visitorName,
+      input.company?.trim() || null,
       input.requestReference,
       completed ? `Completed ${completed}` : null,
       expires ? `Expires ${expires}` : null,

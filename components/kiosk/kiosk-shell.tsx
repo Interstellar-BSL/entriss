@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import { useRackCentreVisual } from "@/components/rack-centre/visual";
 import { KioskConnectivityGuard } from "@/components/rack-centre/kiosk/connectivity-guard";
+import { RackCentreCheckoutFlow } from "@/components/rack-centre/kiosk/checkout-flow";
 import { RackCentreFindVisitFlow } from "@/components/rack-centre/kiosk/find-visit-flow";
 import { RackCentreQrScanFlow } from "@/components/rack-centre/kiosk/qr-scan-flow";
 import { KioskBookingFlow } from "@/components/kiosk/kiosk-booking-flow";
@@ -100,6 +101,8 @@ function KioskShellContent() {
           onFindBooking={goBooking}
           onRegister={!allowWalkIns ? undefined : goRegister}
         />
+      ) : screen === "checkout" && rackCentre ? (
+        <RackCentreCheckoutFlow onBack={goHome} />
       ) : screen === "booking" && rackCentre ? (
         <RackCentreFindVisitFlow onBack={goHome} />
       ) : screen === "booking" || screen === "checkout" ? (

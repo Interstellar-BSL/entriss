@@ -1,0 +1,359 @@
+{
+  "generatedAt": "2026-12-14T19:00:42.470Z",
+  "scope": "api_write_back_check_in_check_out",
+  "kioskJourneyClaimed": false,
+  "preflight": {
+    "host": "rack-centre-limited-staging-v17-43039015.dev.odoo.com",
+    "staging": true,
+    "readConfigured": true,
+    "writeConfigured": true,
+    "writeTokenPresent": true,
+    "writeTokenFingerprint": "5c0c159ee450",
+    "accessRequestBasePath": "/api/access_request",
+    "organizationOutboundModeSwitched": false,
+    "historicalReplay": false,
+    "neonReachable": true,
+    "migrations": "up_to_date_confirmed_separately",
+    "currentOutboundMode": "SIMULATED",
+    "pendingRetryableCount": 0,
+    "pendingSample": [],
+    "note": "Pending historical events were inspected only — not drained or replayed."
+  },
+  "selection": {
+    "preferredReference": "REQ0000057849",
+    "preferredVisitorId": "63798",
+    "priorFound": true,
+    "priorActive": false,
+    "priorState": "approved",
+    "priorStart": "2026-11-14T20:20:00.000Z",
+    "priorEnd": "2026-12-14T18:53:00.000Z",
+    "priorVisitorFound": true,
+    "priorCheckInStatus": null,
+    "priorExternalRef": "entriss-write-token-20261214",
+    "action": "prior_window_ended_selecting_new_active_request",
+    "fallbackReference": "REQ0000057903",
+    "fallbackVisitorId": "63799",
+    "fallbackExternalRef": "entriss-checkin-20261214",
+    "fallbackAddStatus": 201,
+    "fallbackChanged": true
+  },
+  "request": {
+    "reference": "REQ0000057903",
+    "odooId": "26782",
+    "state": "approved",
+    "organization": "Access Bank Plc",
+    "startDate": "2026-11-17T08:15:00.000Z",
+    "endDate": "2026-12-17T20:00:00.000Z",
+    "currentlyActive": true,
+    "visitorCount": 13
+  },
+  "visitor": {
+    "odooVisitorId": "63799",
+    "externalRef": "entriss-checkin-20261214",
+    "checkInStatusBefore": null,
+    "name": "Entriss CheckIn Checkout Visitor"
+  },
+  "entrissLink": {
+    "id": "cmxnn1ky30002ng25s6f63c4b",
+    "visitorId": "cmxnn1kr70001ng25fmpmzuff",
+    "externalRef": "entriss-checkin-20261214",
+    "odooVisitorId": "63799"
+  },
+  "checkIn": {
+    "path": "deliverOutbound(LIVE) → POST /visitors/{id}/check_in",
+    "kiosk": false,
+    "statusCode": 200,
+    "accepted": true,
+    "body": {
+      "sent": true,
+      "simulated": false,
+      "accepted": true,
+      "changed": true,
+      "event": "check_in",
+      "reference": "REQ0000057903",
+      "odooVisitorId": "63799",
+      "externalRef": "entriss-checkin-20261214"
+    },
+    "acknowledgment": {
+      "changed": true,
+      "visitor": {
+        "id": 63799,
+        "external_ref": "entriss-checkin-20261214",
+        "name": "Entriss CheckIn Checkout Visitor",
+        "designation": "Check-in validation",
+        "company": "Entriss POC",
+        "phone": null,
+        "email": "checkin.20261214@entriss.validation",
+        "tag_number": null,
+        "laptop_model": null,
+        "serial_number": null,
+        "check_in_status": "checked_in",
+        "checked_in": "2026-12-14T18:59:44",
+        "checked_out": null,
+        "access_card": {
+          "number": null,
+          "holder_name": null,
+          "status": "none",
+          "valid_from": null,
+          "valid_until": null,
+          "issued_by": null,
+          "issued_on": null,
+          "returned_by": null,
+          "returned_on": null
+        },
+        "updated_at": "2026-12-14T19:00:55.982174",
+        "request": {
+          "id": 26782,
+          "reference": "REQ0000057903",
+          "state": "approved"
+        }
+      }
+    },
+    "timestampSent": "2026-12-14T19:59:44+01:00",
+    "readBackStatus": "checked_in",
+    "readBackOk": true
+  },
+  "checkInPersisted": {
+    "id": "cmxnn1mty0004ng250bgiykzc",
+    "eventType": "CHECK_IN",
+    "status": "SUCCEEDED",
+    "mode": "LIVE",
+    "idempotencyKey": "validation-check-in:63799:2026-12-14T19:59:44+01:00",
+    "reference": "REQ0000057903",
+    "attemptCount": 1,
+    "succeededAt": "2026-12-14T19:00:56.655Z",
+    "odooAcknowledgment": {
+      "changed": true,
+      "visitor": {
+        "id": 63799,
+        "name": "Entriss CheckIn Checkout Visitor",
+        "email": "checkin.20261214@entriss.validation",
+        "phone": null,
+        "company": "Entriss POC",
+        "request": {
+          "id": 26782,
+          "state": "approved",
+          "reference": "REQ0000057903"
+        },
+        "checked_in": "2026-12-14T18:59:44",
+        "tag_number": null,
+        "updated_at": "2026-12-14T19:00:55.982174",
+        "access_card": {
+          "number": null,
+          "status": "none",
+          "issued_by": null,
+          "issued_on": null,
+          "valid_from": null,
+          "holder_name": null,
+          "returned_by": null,
+          "returned_on": null,
+          "valid_until": null
+        },
+        "checked_out": null,
+        "designation": "Check-in validation",
+        "external_ref": "entriss-checkin-20261214",
+        "laptop_model": null,
+        "serial_number": null,
+        "check_in_status": "checked_in"
+      }
+    },
+    "response": {
+      "changed": true,
+      "statusCode": 200
+    }
+  },
+  "checkInIdempotent": {
+    "statusCode": 200,
+    "accepted": true,
+    "changed": false,
+    "body": {
+      "sent": true,
+      "simulated": false,
+      "accepted": true,
+      "changed": false,
+      "event": "check_in",
+      "reference": "REQ0000057903",
+      "odooVisitorId": "63799",
+      "externalRef": "entriss-checkin-20261214"
+    }
+  },
+  "checkOut": {
+    "path": "deliverOutbound(LIVE) → POST /visitors/{id}/check_out",
+    "kiosk": false,
+    "statusCode": 200,
+    "accepted": true,
+    "body": {
+      "sent": true,
+      "simulated": false,
+      "accepted": true,
+      "changed": true,
+      "event": "check_out",
+      "reference": "REQ0000057903",
+      "odooVisitorId": "63799",
+      "externalRef": "entriss-checkin-20261214"
+    },
+    "acknowledgment": {
+      "changed": true,
+      "visitor": {
+        "id": 63799,
+        "external_ref": "entriss-checkin-20261214",
+        "name": "Entriss CheckIn Checkout Visitor",
+        "designation": "Check-in validation",
+        "company": "Entriss POC",
+        "phone": null,
+        "email": "checkin.20261214@entriss.validation",
+        "tag_number": null,
+        "laptop_model": null,
+        "serial_number": null,
+        "check_in_status": "checked_out",
+        "checked_in": "2026-12-14T18:59:44",
+        "checked_out": "2026-12-14T19:00:44",
+        "access_card": {
+          "number": null,
+          "holder_name": null,
+          "status": "none",
+          "valid_from": null,
+          "valid_until": null,
+          "issued_by": null,
+          "issued_on": null,
+          "returned_by": null,
+          "returned_on": null
+        },
+        "updated_at": "2026-12-14T19:00:57.641849",
+        "request": {
+          "id": 26782,
+          "reference": "REQ0000057903",
+          "state": "approved"
+        }
+      }
+    },
+    "timestampSent": "2026-12-14T20:00:44+01:00",
+    "readBackStatus": "checked_out",
+    "readBackOk": true,
+    "cardReturnInvented": false
+  },
+  "checkOutPersisted": {
+    "id": "cmxnn1nxh0005ng255rwhmshv",
+    "eventType": "CHECK_OUT",
+    "status": "SUCCEEDED",
+    "mode": "LIVE",
+    "idempotencyKey": "validation-check-out:63799:2026-12-14T20:00:44+01:00",
+    "reference": "REQ0000057903",
+    "attemptCount": 1,
+    "succeededAt": "2026-12-14T19:00:58.080Z",
+    "odooAcknowledgment": {
+      "changed": true,
+      "visitor": {
+        "id": 63799,
+        "name": "Entriss CheckIn Checkout Visitor",
+        "email": "checkin.20261214@entriss.validation",
+        "phone": null,
+        "company": "Entriss POC",
+        "request": {
+          "id": 26782,
+          "state": "approved",
+          "reference": "REQ0000057903"
+        },
+        "checked_in": "2026-12-14T18:59:44",
+        "tag_number": null,
+        "updated_at": "2026-12-14T19:00:57.641849",
+        "access_card": {
+          "number": null,
+          "status": "none",
+          "issued_by": null,
+          "issued_on": null,
+          "valid_from": null,
+          "holder_name": null,
+          "returned_by": null,
+          "returned_on": null,
+          "valid_until": null
+        },
+        "checked_out": "2026-12-14T19:00:44",
+        "designation": "Check-in validation",
+        "external_ref": "entriss-checkin-20261214",
+        "laptop_model": null,
+        "serial_number": null,
+        "check_in_status": "checked_out"
+      }
+    },
+    "response": {
+      "changed": true,
+      "statusCode": 200
+    }
+  },
+  "checkOutIdempotent": {
+    "statusCode": 200,
+    "accepted": true,
+    "changed": false,
+    "body": {
+      "sent": true,
+      "simulated": false,
+      "accepted": true,
+      "changed": false,
+      "event": "check_out",
+      "reference": "REQ0000057903",
+      "odooVisitorId": "63799",
+      "externalRef": "entriss-checkin-20261214"
+    }
+  },
+  "idempotency": {
+    "noDuplicateVisitor": true,
+    "duplicateExternalRefCount": 1,
+    "checkInChangedOnRetry": false,
+    "checkOutChangedOnRetry": false
+  },
+  "outboundQueue": {
+    "organizationModeBefore": "SIMULATED",
+    "organizationModeAfter": "SIMULATED",
+    "modeUnchanged": true,
+    "validationEvents": [
+      {
+        "id": "cmxnn1mty0004ng250bgiykzc",
+        "eventType": "CHECK_IN",
+        "status": "SUCCEEDED",
+        "mode": "LIVE",
+        "reference": "REQ0000057903",
+        "attemptCount": 1,
+        "hasAcknowledgment": true,
+        "response": {
+          "changed": true,
+          "statusCode": 200
+        },
+        "odooVisitorId": "63799",
+        "timestamps": {
+          "checkInAt": "2026-12-14T19:59:44+01:00",
+          "checkOutAt": "2026-12-14T20:00:44+01:00"
+        }
+      },
+      {
+        "id": "cmxnn1nxh0005ng255rwhmshv",
+        "eventType": "CHECK_OUT",
+        "status": "SUCCEEDED",
+        "mode": "LIVE",
+        "reference": "REQ0000057903",
+        "attemptCount": 1,
+        "hasAcknowledgment": true,
+        "response": {
+          "changed": true,
+          "statusCode": 200
+        },
+        "odooVisitorId": "63799",
+        "timestamps": {
+          "checkInAt": "2026-12-14T19:59:44+01:00",
+          "checkOutAt": "2026-12-14T20:00:44+01:00"
+        }
+      }
+    ],
+    "historicalPendingNotReplayed": true
+  },
+  "verdict": {
+    "apiWriteBackSucceeded": true,
+    "checkInStatus": "checked_in",
+    "checkOutStatus": "checked_out",
+    "odooVisitorId": "63799",
+    "reference": "REQ0000057903",
+    "externalRef": "entriss-checkin-20261214",
+    "kioskJourneyClaimed": false,
+    "completeVisitorAcceptanceClaimed": false
+  }
+}

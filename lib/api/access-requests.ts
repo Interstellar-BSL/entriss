@@ -118,6 +118,7 @@ export function addAccessRequestVisitor(
     reason: string;
     operatorConfirmed: boolean;
     identityResolution?: "reuse_confirmed" | "create_separate";
+    authorizeLiveOdooSync?: boolean;
   },
 ) {
   return apiFetch<{
@@ -136,6 +137,13 @@ export function addAccessRequestVisitor(
         sentAt: string | null;
         error: string | null;
       } | null;
+      odooSync: {
+        status: string;
+        mode: string | null;
+        odooVisitorId: string | null;
+        errorSummary: string | null;
+        invitationDeferred: boolean;
+      };
     };
   }>(`/api/v1/access-requests/${requestId}/visitors`, {
     method: "POST",

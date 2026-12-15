@@ -4,15 +4,23 @@ import { invalidateAnalyticsOnVisitChange } from "@/lib/analytics/cache/cache-in
 import { writeAuditLog } from "@/lib/audit/logger";
 import { prisma } from "@/lib/db/client";
 import {
+  isAuthorizedLiveOutboundEnabled,
+  isOdooWriteConfigured,
+} from "@/lib/integrations/odoo/odoo-config";
+import {
   LOCAL_PARTNER_PREFIX,
   addBatchVisitorSchema,
   batchDuplicateMessage,
   decideBatchDuplicate,
   evaluateBatchIdentity,
+  isApprovedAccessRequest,
   splitVisitorName,
   type AddBatchVisitorInput,
 } from "@/lib/rack-centre/batch-registration";
-import { publishVisitorAdded } from "@/lib/rack-centre/odoo-outbound.service";
+import {
+  publishVisitorAdded,
+  type VisitorAddedOutboundResult,
+} from "@/lib/rack-centre/odoo-outbound.service";
 import type { InvitationEmailReceipt } from "@/lib/rack-centre/invitation-email";
 import { issuePreCheckInInvitation } from "@/lib/rack-centre/precheckin.service";
 import { personDisplayName } from "@/lib/rack-centre/visitor-identity-match";
@@ -39,6 +47,13 @@ export interface AddedBatchVisitor {
     sentAt: string | null;
     error: string | null;
   } | null;
+  odooSync: {
+    status: VisitorAddedOutboundResult["status"];
+    mode: VisitorAddedOutboundResult["mode"];
+    odooVisitorId: string | null;
+    errorSummary: string | null;
+    invitationDeferred: boolean;
+  };
 }
 
 type MatchedVisitor = {
@@ -67,6 +82,23 @@ export async function addVisitorToAccessRequest(
     );
   }
   const input = parsed.data;
+  const liveAuthorized = Boolean(input.authorizeLiveOdooSync);
+  if (liveAuthorized) {
+    requirePermission(ctx, PERMISSIONS.INTEGRATION_SYNC);
+    if (!isAuthorizedLiveOutboundEnabled()) {
+      throw new ServiceError(
+        "BATCH_LIVE_NOT_AUTHORIZED",
+        "Live Odoo visitor sync is not authorized for this environment.",
+      );
+    }
+    if (!isOdooWriteConfigured()) {
+      throw new ServiceError(
+        "BATCH_LIVE_NOT_CONFIGURED",
+        "Live Odoo visitor sync requires a configured write token.",
+      );
+    }
+  }
+
   const name = splitVisitorName(input.fullName);
   if (!name) {
     throw new ServiceError("BATCH_VALIDATION", "Enter a first and last name.");
@@ -78,12 +110,20 @@ export async function addVisitorToAccessRequest(
       id: true,
       reference: true,
       odooId: true,
+      sourceStatus: true,
       windowStart: true,
       windowEnd: true,
     },
   });
   if (!request) {
     throw new AccessRequestNotFoundError(requestId);
+  }
+
+  if (!isApprovedAccessRequest(request.sourceStatus)) {
+    throw new ServiceError(
+      "BATCH_NOT_APPROVED",
+      "Visitors can only be added to an approved access request.",
+    );
   }
 
   const now = new Date();
@@ -236,24 +276,13 @@ export async function addVisitorToAccessRequest(
       identityResolution: input.identityResolution ?? null,
       enteredName,
       storedName,
+      authorizeLiveOdooSync: liveAuthorized,
     },
   });
   invalidateAnalyticsOnVisitChange(ctx.organizationId);
 
-  let invitation: AddedBatchVisitor["invitation"] = null;
-  try {
-    const issued = await issuePreCheckInInvitation(ctx, request.id, linkId);
-    invitation = {
-      expiresAt: issued.expiresAt.toISOString(),
-      emailStatus: issued.email.status,
-      sentAt: issued.email.sentAt,
-      error: issued.email.error,
-    };
-  } catch {
-    invitation = null;
-  }
-
-  await publishVisitorAdded(ctx, {
+  // Odoo first — do not invite claiming sync succeeded before acknowledgment.
+  const odooSync = await publishVisitorAdded(ctx, {
     requestVisitorId: linkId,
     accessRequestId: request.id,
     visitorId,
@@ -264,8 +293,46 @@ export async function addVisitorToAccessRequest(
     email: input.email,
     company: blankToNull(input.company),
     designation: blankToNull(input.designation),
+    phone: input.phone,
     reason: input.reason,
+    liveAuthorized,
   });
+
+  const odooAccepted = odooSync.status === "SUCCEEDED";
+  const invitationDeferred = liveAuthorized && !odooAccepted;
+
+  let invitation: AddedBatchVisitor["invitation"] = null;
+  if (!invitationDeferred) {
+    try {
+      const issued = await issuePreCheckInInvitation(ctx, request.id, linkId);
+      invitation = {
+        expiresAt: issued.expiresAt.toISOString(),
+        emailStatus: issued.email.status,
+        sentAt: issued.email.sentAt,
+        error: issued.email.error,
+      };
+    } catch (error) {
+      invitation = null;
+      console.error("[batch-registration] invitation failed after Odoo sync", error);
+    }
+  }
+
+  if (invitationDeferred) {
+    await recordVisitEvent(
+      ctx.organizationId,
+      projected.visitId,
+      "invitation.deferred",
+      {
+        reason: input.reason,
+        reference,
+        odooStatus: odooSync.status,
+        odooMode: odooSync.mode,
+        errorSummary: odooSync.errorSummary,
+        note: "Invitation withheld until Odoo acknowledges the visitor addition.",
+      },
+      ctx.userId,
+    );
+  }
 
   const [originalVisitorCount, visitorCount] = await Promise.all([
     prisma.odooRequestVisitor.count({
@@ -286,6 +353,13 @@ export async function addVisitorToAccessRequest(
     originalVisitorCount,
     visitorCount,
     invitation,
+    odooSync: {
+      status: odooSync.status,
+      mode: odooSync.mode,
+      odooVisitorId: odooSync.odooVisitorId,
+      errorSummary: odooSync.errorSummary,
+      invitationDeferred,
+    },
   };
 }
 

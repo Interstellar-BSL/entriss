@@ -57,6 +57,13 @@ interface AddedVisitor {
     emailStatus: InvitationEmailReceipt["status"];
     error: string | null;
   } | null;
+  odooSync: {
+    status: string;
+    mode: string | null;
+    odooVisitorId: string | null;
+    errorSummary: string | null;
+    invitationDeferred: boolean;
+  } | null;
 }
 
 const EMPTY: Draft = {
@@ -223,6 +230,7 @@ export function BatchRegistrationPage() {
         invitation: visitor.invitation
           ? { emailStatus: visitor.invitation.emailStatus, error: visitor.invitation.error }
           : null,
+        odooSync: visitor.odooSync ?? null,
       });
       setReviewOpen(false);
       setIdentityConflict(null);
@@ -347,7 +355,9 @@ export function BatchRegistrationPage() {
   }
 
   if (added) {
-    const failed = deliveryFailed(added.invitation);
+    const deferred = Boolean(added.odooSync?.invitationDeferred);
+    const failed = !deferred && deliveryFailed(added.invitation);
+    const odooFailed = added.odooSync?.status === "FAILED";
     return (
       <div className="batch-page">
         <div className="success-view">
@@ -357,11 +367,32 @@ export function BatchRegistrationPage() {
           <div className="eyebrow">Registration complete</div>
           <h1>Visitor added successfully</h1>
           <p>
-            {failed
-              ? "Invitation delivery failed."
-              : `${added.fullName} has joined ${added.reference}. The original approval remains unchanged.`}
+            {deferred
+              ? "The visitor was saved locally. Invitation is deferred until Odoo confirms the addition."
+              : failed
+                ? "Invitation delivery failed."
+                : `${added.fullName} has joined ${added.reference}. The original approval remains unchanged.`}
           </p>
-          {failed ? (
+          {odooFailed || deferred ? (
+            <div className="warning-box" role="alert">
+              <RackIcon name="history" />
+              <div>
+                <strong>
+                  {odooFailed
+                    ? "Odoo did not accept this visitor addition."
+                    : "Waiting for Odoo acknowledgment."}
+                </strong>
+                <span>
+                  {added.fullName} · {added.reference}
+                  {added.odooSync?.errorSummary ? ` · ${added.odooSync.errorSummary}` : ""}
+                  {added.odooSync?.odooVisitorId
+                    ? ` · Odoo visitor ${added.odooSync.odooVisitorId}`
+                    : ""}
+                  . Local registration was kept for reconciliation.
+                </span>
+              </div>
+            </div>
+          ) : failed ? (
             <div className="warning-box" role="alert">
               <RackIcon name="history" />
               <div>
@@ -380,6 +411,11 @@ export function BatchRegistrationPage() {
                 <span>
                   {added.reference} · {visitorsLabel(added.visitorCount)} registered ·{" "}
                   {invitationStatus(added.invitation)}
+                  {added.odooSync?.mode === "LIVE" && added.odooSync.odooVisitorId
+                    ? ` · Odoo ${added.odooSync.odooVisitorId}`
+                    : added.odooSync?.mode === "SIMULATED"
+                      ? " · Odoo sync simulated"
+                      : ""}
                 </span>
               </div>
             </div>
@@ -390,7 +426,7 @@ export function BatchRegistrationPage() {
             </p>
           ) : null}
           <div className="success-actions">
-            {failed ? (
+            {failed && !deferred ? (
               <button type="button" className="btn" disabled={retrying} onClick={() => void retryInvitation()}>
                 {retrying ? "Sending invitation…" : "Retry invitation"}
               </button>

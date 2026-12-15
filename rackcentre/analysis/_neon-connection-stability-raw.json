@@ -1,0 +1,225 @@
+{
+  "generatedAt": "2026-12-14T18:55:15.631Z",
+  "host": "ep-odd-leaf-aqd6n6lr-pooler.c-8.us-east-1.aws.neon.tech",
+  "database": "entriss_db",
+  "observation": {
+    "rounds": 8,
+    "pauseMs": 2000,
+    "samples": 27
+  },
+  "pool": {
+    "config": {
+      "max": 5,
+      "idleTimeoutMillis": 20000,
+      "connectionTimeoutMillis": 10000
+    },
+    "snapshots": [
+      {
+        "at": "2026-12-14T18:54:51.597Z",
+        "available": true,
+        "totalCount": 2,
+        "idleCount": 2,
+        "waitingCount": 0
+      },
+      {
+        "at": "2026-12-14T18:54:56.080Z",
+        "available": true,
+        "totalCount": 2,
+        "idleCount": 1,
+        "waitingCount": 0
+      },
+      {
+        "at": "2026-12-14T18:54:58.543Z",
+        "available": true,
+        "totalCount": 2,
+        "idleCount": 2,
+        "waitingCount": 0
+      },
+      {
+        "at": "2026-12-14T18:55:02.423Z",
+        "available": true,
+        "totalCount": 2,
+        "idleCount": 2,
+        "waitingCount": 0
+      },
+      {
+        "at": "2026-12-14T18:55:04.881Z",
+        "available": true,
+        "totalCount": 2,
+        "idleCount": 2,
+        "waitingCount": 0
+      },
+      {
+        "at": "2026-12-14T18:55:09.040Z",
+        "available": true,
+        "totalCount": 2,
+        "idleCount": 2,
+        "waitingCount": 0
+      },
+      {
+        "at": "2026-12-14T18:55:11.552Z",
+        "available": true,
+        "totalCount": 2,
+        "idleCount": 2,
+        "waitingCount": 0
+      },
+      {
+        "at": "2026-12-14T18:55:15.430Z",
+        "available": true,
+        "totalCount": 2,
+        "idleCount": 2,
+        "waitingCount": 0
+      }
+    ]
+  },
+  "results": {
+    "successCount": 27,
+    "failureCount": 0,
+    "successRate": 100,
+    "latencyMs": {
+      "min": 201,
+      "p50": 240,
+      "p95": 1466,
+      "max": 1467
+    },
+    "timeoutOrDnsFailures": 0,
+    "failures": []
+  },
+  "samples": [
+    {
+      "label": "select1",
+      "ok": true,
+      "ms": 264
+    },
+    {
+      "label": "organizationLookup",
+      "ok": true,
+      "ms": 247
+    },
+    {
+      "label": "round1.select1",
+      "ok": true,
+      "ms": 237
+    },
+    {
+      "label": "round1.orgSlug",
+      "ok": true,
+      "ms": 256
+    },
+    {
+      "label": "round2.select1",
+      "ok": true,
+      "ms": 272
+    },
+    {
+      "label": "round2.orgSlug",
+      "ok": true,
+      "ms": 481
+    },
+    {
+      "label": "round2.accessRequests",
+      "ok": true,
+      "ms": 1466
+    },
+    {
+      "label": "round2.notifications",
+      "ok": true,
+      "ms": 248
+    },
+    {
+      "label": "round3.select1",
+      "ok": true,
+      "ms": 220
+    },
+    {
+      "label": "round3.orgSlug",
+      "ok": true,
+      "ms": 240
+    },
+    {
+      "label": "round4.select1",
+      "ok": true,
+      "ms": 207
+    },
+    {
+      "label": "round4.orgSlug",
+      "ok": true,
+      "ms": 231
+    },
+    {
+      "label": "round4.accessRequests",
+      "ok": true,
+      "ms": 1202
+    },
+    {
+      "label": "round4.notifications",
+      "ok": true,
+      "ms": 229
+    },
+    {
+      "label": "round5.select1",
+      "ok": true,
+      "ms": 226
+    },
+    {
+      "label": "round5.orgSlug",
+      "ok": true,
+      "ms": 221
+    },
+    {
+      "label": "round6.select1",
+      "ok": true,
+      "ms": 217
+    },
+    {
+      "label": "round6.orgSlug",
+      "ok": true,
+      "ms": 224
+    },
+    {
+      "label": "round6.accessRequests",
+      "ok": true,
+      "ms": 1467
+    },
+    {
+      "label": "round6.notifications",
+      "ok": true,
+      "ms": 248
+    },
+    {
+      "label": "round7.select1",
+      "ok": true,
+      "ms": 251
+    },
+    {
+      "label": "round7.orgSlug",
+      "ok": true,
+      "ms": 249
+    },
+    {
+      "label": "round8.select1",
+      "ok": true,
+      "ms": 228
+    },
+    {
+      "label": "round8.orgSlug",
+      "ok": true,
+      "ms": 207
+    },
+    {
+      "label": "round8.accessRequests",
+      "ok": true,
+      "ms": 1215
+    },
+    {
+      "label": "round8.notifications",
+      "ok": true,
+      "ms": 217
+    },
+    {
+      "label": "recovery.select1",
+      "ok": true,
+      "ms": 201
+    }
+  ]
+}
