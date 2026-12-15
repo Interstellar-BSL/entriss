@@ -12,6 +12,7 @@ import {
   identityStatusLabel,
   isNinShape,
   mapPremblyOutcome,
+  verifiedNameMatchesVisitor,
   type IdentityStatusLabel,
   type IdentityVerificationStatus,
 } from "@/lib/rack-centre/identity";
@@ -212,9 +213,41 @@ export async function verifyPreCheckInIdentity(
     return { ok: false, code: access.code, message: access.message };
   }
 
+  const visitor = await prisma.visitor.findFirst({
+    where: {
+      id: row.visitorId,
+      organizationId: row.organizationId,
+      isActive: true,
+      deletedAt: null,
+    },
+    select: {
+      firstName: true,
+      lastName: true,
+    },
+  });
+
+  if (!visitor) {
+    return {
+      ok: false,
+      code: "VISITOR_NOT_FOUND",
+      message: "The registered visitor could not be found.",
+    };
+  }
+
   const now = new Date();
   const outcome = await verifyNinBasic(number);
   const mapped = mapPremblyOutcome(outcome);
+
+  if (mapped.status === "VERIFIED") {
+    const matches = verifiedNameMatchesVisitor(
+      outcome.verifiedName ?? null,
+      visitor,
+    );
+
+    if (!matches) {
+      mapped.status = "MANUAL_REVIEW";
+    }
+  };
   const responseCode = mapped.responseCode?.slice(0, 8) ?? null;
   const saved = await prisma.identityVerification.upsert({
     where: {

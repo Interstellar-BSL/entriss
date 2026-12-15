@@ -52,7 +52,7 @@ export function buildArrivalQrEmail(input: {
                   <li>Access window: ${escapeHtml(input.accessWindow)}</li>
                 </ul>
                 <p style="margin:0 0 12px;font-weight:600;color:#0b3a5b;">Arrival QR code</p>
-                <img src="${input.qrImageDataUrl}" alt="Arrival QR code" width="220" height="220" style="border:1px solid #e5e7eb;border-radius:8px;" />
+                <img src="cid:arrival-qr" alt="Arrival QR code" width="220" height="220" style="border:1px solid #e5e7eb;border-radius:8px;" />
                 <p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#3d5163;">Bring a valid photo ID. Proceed to the visitor entrance and scan this code at the self-service kiosk, or show it at reception. Facility access is granted only after check-in.</p>
               </td>
             </tr>
@@ -62,10 +62,18 @@ export function buildArrivalQrEmail(input: {
     </table>
   </body>
 </html>`;
-  return {
-    to: "",
-    subject,
-    html,
-    text: lines.join("\n"),
-  };
+return {
+  to: "",
+  subject,
+  html,
+  text: lines.join("\n"),
+  inlineAttachments: [
+    {
+      filename: "arrival-qr.png",
+      contentType: "image/png",
+      contentId: "arrival-qr",
+      contentBytes: input.qrImageDataUrl.split(",")[1] ?? "",
+    },
+  ],
+};
 }

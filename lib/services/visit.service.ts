@@ -297,32 +297,42 @@ export async function updateVisitStatus(
   }
 
   const visit = await prisma.$transaction(async (tx) => {
-    const updated = await tx.visit.update({
-      where: {
-        id: existing.id,
-        organizationId: ctx.organizationId,
-      },
-      data: updateData,
-      include: visitInclude,
-    });
-
-    await tx.visitEvent.create({
-      data: {
-        organizationId: ctx.organizationId,
-        visitId: updated.id,
-        type: "status_changed",
-        actorId: ctx.userId,
-        payload: {
-          from: existing.status,
-          to: data.status,
-          notes: data.notes ?? null,
-          cancelReason: data.cancelReason ?? null,
-        },
-      },
-    });
-
-    return updated;
+  // Keep the transaction small: update status and record the event.
+  const updated = await tx.visit.update({
+    where: {
+      id: existing.id,
+      organizationId: ctx.organizationId,
+    },
+    data: updateData,
   });
+
+  await tx.visitEvent.create({
+    data: {
+      organizationId: ctx.organizationId,
+      visitId: updated.id,
+      type: "status_changed",
+      actorId: ctx.userId,
+      payload: {
+        from: existing.status,
+        to: data.status,
+        notes: data.notes ?? null,
+        cancelReason: data.cancelReason ?? null,
+      },
+    },
+  });
+
+  return updated;
+});
+
+// Load relationships after the transaction has committed.
+const visitWithRelations = await prisma.visit.findFirst({
+  where: tenantVisitWhere(ctx, visit.id),
+  include: visitInclude,
+});
+
+if (!visitWithRelations) {
+  throw new VisitNotFoundError(visit.id);
+}
 
   invalidateAnalyticsForStatusChange(ctx.organizationId, data.status);
 
@@ -344,7 +354,7 @@ export async function updateVisitStatus(
     });
   }
 
-  return visit;
+  return visitWithRelations;
 }
 
 export async function checkInVisit(

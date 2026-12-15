@@ -55,8 +55,14 @@ describe("Prembly NIN Basic", () => {
     assert.equal(requestBody.includes(NIN), true);
     assert.equal(stored.includes(NIN), false);
     assert.equal(JSON.stringify(result).includes(NIN), false);
-    assert.equal(JSON.stringify(result).includes("Ada"), false);
-    assert.equal(JSON.stringify(result).includes("Example Street"), false);
+    // Verified names are temporarily available for identity matching.
+assert.deepEqual(result.verifiedName, {
+  firstName: "Ada",
+  lastName: "Lovelace",
+});
+
+// Sensitive provider fields must not be retained.
+assert.equal(JSON.stringify(result).includes("Example Street"), false);
     assert.equal(JSON.stringify(result).includes("08031234567"), false);
     assert.equal(JSON.stringify(result).includes("base64"), false);
     assert.equal("data" in result, false);

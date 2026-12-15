@@ -18,7 +18,21 @@ describe("arrival QR email", () => {
     assert.match(message.html, /Ada Lovelace/);
     assert.match(message.html, /REQ0000058014/);
     assert.match(message.html, /Lagos — LGS1/);
-    assert.match(message.html, /data:image\/png;base64,abc/);
+    // HTML references the inline QR attachment.
+assert.match(message.html, /src="cid:arrival-qr"/);
+
+// The matching PNG attachment contains the QR image.
+assert.deepEqual(message.inlineAttachments, [
+  {
+    filename: "arrival-qr.png",
+    contentType: "image/png",
+    contentId: "arrival-qr",
+    contentBytes: "abc",
+  },
+]);
+
+// The HTML must not contain an embedded Base64 image.
+assert.doesNotMatch(message.html, /data:image\/png;base64/);
     assert.match(message.html, /Arrival instructions|valid photo ID/i);
     assert.doesNotMatch(message.html, /\bNIN\b/i);
     assert.doesNotMatch(message.text ?? "", /\bNIN\b/i);

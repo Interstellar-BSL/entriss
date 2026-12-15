@@ -112,15 +112,6 @@ export function decideBatchDuplicate(input: {
     return { outcome: "already-on-request", reference: onTarget.reference };
   }
 
-  const elsewhere = input.links.find(
-    (link) =>
-      link.accessRequestId !== input.targetRequestId &&
-      (link.windowEnd === null || link.windowEnd.getTime() >= input.now.getTime()),
-  );
-  if (elsewhere) {
-    return { outcome: "active-elsewhere", reference: elsewhere.reference };
-  }
-
   if (!input.matched) {
     return { outcome: "create" };
   }

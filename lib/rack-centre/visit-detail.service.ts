@@ -1,9 +1,5 @@
 import { getBiometricEnrollment } from "@/lib/devices/biometric-store";
 import { enrollmentLabel } from "@/lib/devices/enrollment-label";
-import { resolveFingerprintDeviceConfig } from "@/lib/devices/config";
-import { signalsFromProbe } from "@/lib/devices/fingerprint-signals";
-import { createFingerprintAdapter, isFingerprintProviderSupported } from "@/lib/devices/fingerprint/registry";
-import { probeWindowsDevices } from "@/lib/devices/windows-probe";
 import { prisma } from "@/lib/db/client";
 import {
   readRackCentreVisitPurpose,
@@ -51,8 +47,10 @@ function cardStatusLabel(status: string) {
 }
 
 export async function getRackCentreVisitDetail(ctx: TenantContext, visitId: string) {
+
   requirePermission(ctx, PERMISSIONS.VISITOR_READ);
   await assertRackCentreEnabled(ctx);
+
   const visit = await prisma.visit.findFirst({
     where: {
       id: visitId,
@@ -93,6 +91,7 @@ export async function getRackCentreVisitDetail(ctx: TenantContext, visitId: stri
   if (!visit || !visit.odooAccessRequest) {
     throw new ServiceError("VISIT_NOT_FOUND", "Visit not found");
   }
+
   const request = visit.odooAccessRequest;
   const now = new Date();
   const [identity, hseRow, link, card, captureEvents] = await Promise.all([
@@ -342,19 +341,15 @@ export async function getRackCentreVisitDetail(ctx: TenantContext, visitId: stri
   }
   events.sort((left, right) => right.at.localeCompare(left.at));
 
-  const org = await prisma.organization.findFirst({
-    where: { id: ctx.organizationId, deletedAt: null },
-    select: { settings: true },
-  });
-  const enrollment = await getBiometricEnrollment(ctx.organizationId, visit.visitor.id);
-  const fpConfig = resolveFingerprintDeviceConfig(org?.settings);
-  let readerReady = false;
-  if (fpConfig.enabled && isFingerprintProviderSupported(fpConfig.provider)) {
-    const probe = await probeWindowsDevices();
-    const adapter = createFingerprintAdapter(fpConfig.provider, signalsFromProbe(probe));
-    readerReady = (await adapter.getStatus()).availability === "available";
-  }
-  const fingerprint = enrollmentLabel(enrollment, readerReady);
+  // Presentation reads stored enrollment only.
+// Reader availability is checked by the actual fingerprint capture step.
+const enrollment = await getBiometricEnrollment(
+  ctx.organizationId,
+  visit.visitor.id,
+);
+
+const fingerprint = enrollmentLabel(enrollment, false);
+
 
   return {
     visit: {

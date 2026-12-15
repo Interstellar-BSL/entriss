@@ -219,6 +219,7 @@ export async function addVisitorToAccessRequest(
     });
   });
 
+
   const projected = await projectRequestVisitor(ctx.organizationId, linkId);
   if (!projected.visitId) {
     await prisma.odooRequestVisitor.delete({ where: { id: linkId } });
@@ -317,6 +318,7 @@ export async function addVisitorToAccessRequest(
     }
   }
 
+
   if (invitationDeferred) {
     await recordVisitEvent(
       ctx.organizationId,
@@ -342,6 +344,7 @@ export async function addVisitorToAccessRequest(
       where: { organizationId: ctx.organizationId, accessRequestId: request.id },
     }),
   ]);
+
 
   return {
     visitorId,

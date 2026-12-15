@@ -5,11 +5,14 @@ import {
   readPremblyOutcome,
   type PremblyOutcomeInput,
   type PremblyTransport,
+  readPremblyVerifiedName,
+type PremblyVerifiedName,
 } from "@/lib/rack-centre/identity";
 
 export interface PremblyNinBasicResult extends PremblyOutcomeInput {
   transport: PremblyTransport;
   sent: boolean;
+  verifiedName?: PremblyVerifiedName | null;
 }
 
 export interface PremblyNinBasicOptions {
@@ -79,18 +82,20 @@ export async function verifyNinBasic(
       parsed = null;
     }
     const outcome = readPremblyOutcome(parsed);
+    const verifiedName = readPremblyVerifiedName(parsed);
     const transport: PremblyTransport =
       response.status >= 500 || response.status === 429
         ? "outage"
         : parsed && typeof parsed === "object"
           ? "completed"
           : "unexpected";
-    return {
-      ...outcome,
-      httpStatus: response.status,
-      transport,
-      sent: true,
-    };
+          return {
+            ...outcome,
+            httpStatus: response.status,
+            transport,
+            sent: true,
+            verifiedName,
+          };
   } catch (error) {
     return emptyResult(isTimeout(error) ? "timeout" : "outage");
   }

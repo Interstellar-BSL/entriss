@@ -112,6 +112,18 @@ export async function sendViaMicrosoftGraph(email: EmailMessage): Promise<void> 
             },
           },
         ],
+        ...(email.inlineAttachments?.length
+          ? {
+              attachments: email.inlineAttachments.map((attachment) => ({
+                "@odata.type": "#microsoft.graph.fileAttachment",
+                name: attachment.filename,
+                contentType: attachment.contentType,
+                contentBytes: attachment.contentBytes,
+                contentId: attachment.contentId,
+                isInline: true,
+              })),
+            }
+          : {}),
       },
       saveToSentItems: true,
     }),

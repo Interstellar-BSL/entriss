@@ -8,8 +8,53 @@ import {
   identityStatusLabel,
   isNinShape,
   mapPremblyOutcome,
+  verifiedNameMatchesVisitor,
   readPremblyOutcome,
 } from "./identity";
+
+describe("Prembly visitor identity matching", () => {
+  const visitor = {
+    firstName: "Samuel",
+    lastName: "Adebanji",
+  };
+
+  it("accepts matching verified names", () => {
+    assert.equal(
+      verifiedNameMatchesVisitor(
+        { firstName: "Samuel", lastName: "Adebanji" },
+        visitor,
+      ),
+      true,
+    );
+  });
+
+  it("rejects another person's verified identity", () => {
+    assert.equal(
+      verifiedNameMatchesVisitor(
+        { firstName: "Bethel", lastName: "Owhono" },
+        visitor,
+      ),
+      false,
+    );
+  });
+
+  it("rejects missing identity attributes", () => {
+    assert.equal(
+      verifiedNameMatchesVisitor(null, visitor),
+      false,
+    );
+  });
+
+  it("handles case and whitespace differences", () => {
+    assert.equal(
+      verifiedNameMatchesVisitor(
+        { firstName: " SAMUEL ", lastName: "adebanji" },
+        visitor,
+      ),
+      true,
+    );
+  });
+});
 
 describe("readPremblyOutcome", () => {
   it("keeps the reference and drops the identity record", () => {

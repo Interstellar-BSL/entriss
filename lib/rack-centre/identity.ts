@@ -31,6 +31,59 @@ export interface PremblyOutcomeInput {
   transport?: PremblyTransport;
 }
 
+export interface PremblyVerifiedName {
+  firstName: string;
+  lastName: string;
+}
+
+export function readPremblyVerifiedName(
+  body: unknown,
+): PremblyVerifiedName | null {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return null;
+  }
+
+  const record = body as Record<string, unknown>;
+
+  if (!record.data || typeof record.data !== "object" ||
+      Array.isArray(record.data)) {
+    return null;
+  }
+
+  const data = record.data as Record<string, unknown>;
+
+  const firstName =
+    typeof data.firstname === "string"
+      ? data.firstname.trim()
+      : "";
+
+  const lastName =
+    typeof data.surname === "string"
+      ? data.surname.trim()
+      : "";
+
+  if (!firstName || !lastName) {
+    return null;
+  }
+
+  return { firstName, lastName };
+}
+
+export function verifiedNameMatchesVisitor(
+  verified: PremblyVerifiedName | null,
+  visitor: { firstName: string; lastName: string },
+): boolean {
+  if (!verified) return false;
+
+  const normalize = (value: string) =>
+    value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+
+  return (
+    normalize(verified.firstName) === normalize(visitor.firstName) &&
+    normalize(verified.lastName) === normalize(visitor.lastName)
+  );
+}
+
 export function identityStatusLabel(status: IdentityVerificationStatus): IdentityStatusLabel {
   switch (status) {
     case "NOT_STARTED":

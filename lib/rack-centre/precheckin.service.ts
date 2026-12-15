@@ -429,15 +429,33 @@ export async function savePreCheckInDraft(
 
   const reference = row.accessRequest.reference || row.accessRequest.odooId;
   const draft = sanitizePreCheckDraft(draftInput, reference);
+  const previousDraft = sanitizePreCheckDraft(
+    row.draftData,
+    reference,
+  );
+
   const saved = await saveDraftRow(row.id, draft);
-  await syncPreCheckInHse({
-    organizationId: row.organizationId,
-    visitorId: row.visitorId,
-    visitId: row.requestVisitor.visitId,
-    entered: draft.step >= 3,
-    acknowledged: draft.safetyAcknowledged,
-  });
-  return { ok: true, view: await present({ ...row, ...saved }, now) };
+
+  const enteredHseStage =
+    previousDraft.step < 3 && draft.step >= 3;
+
+  const acknowledgementChanged =
+    previousDraft.safetyAcknowledged !== draft.safetyAcknowledged;
+
+  if (enteredHseStage || acknowledgementChanged) {
+    await syncPreCheckInHse({
+      organizationId: row.organizationId,
+      visitorId: row.visitorId,
+      visitId: row.requestVisitor.visitId,
+      entered: draft.step >= 3,
+      acknowledged: draft.safetyAcknowledged,
+    });
+  }
+
+  return {
+    ok: true,
+    view: await present({ ...row, ...saved }, now),
+  };
 }
 
 async function clearVisitQr(qrToken: string | null, organizationId: string) {

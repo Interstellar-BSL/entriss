@@ -167,6 +167,13 @@ export async function sendViaSmtp(email: EmailMessage): Promise<void> {
     subject: email.subject,
     html: email.html,
     text: email.text,
+    attachments: email.inlineAttachments?.map((attachment) => ({
+      filename: attachment.filename,
+      content: Buffer.from(attachment.contentBytes, "base64"),
+      contentType: attachment.contentType,
+      cid: attachment.contentId,
+      contentDisposition: "inline" as const,
+    })),
   });
 
   console.info("[EMAIL:SMTP] sent", { to: email.to, subject: email.subject });

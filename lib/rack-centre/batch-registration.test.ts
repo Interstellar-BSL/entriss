@@ -85,14 +85,14 @@ describe("decideBatchDuplicate", () => {
     assert.equal(decision.outcome, "already-on-request");
   });
 
-  it("blocks a visitor on another request that is still open", () => {
+  it("reuses an existing visitor on another active request", () => {
     const decision = decideBatchDuplicate({
       matched: true,
       targetRequestId: "req-1",
       links: [{ accessRequestId: "req-2", reference: "REQ-OTHER", windowEnd: null }],
       now,
     });
-    assert.equal(decision.outcome, "active-elsewhere");
+    assert.equal(decision.outcome, "reuse");
   });
 
   it("requires resolution when the same email has a different name", () => {
