@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { LoadingState } from "@/components/shared/loading-state";
@@ -13,7 +13,6 @@ import { resolvePostLoginPath } from "@/lib/auth/post-login-path";
  * visible state until the workspace renders.
  */
 export function WorkspaceHandoff() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const started = useRef(false);
   const callbackUrl = resolvePostLoginPath(searchParams.get("callbackUrl"));
@@ -23,8 +22,8 @@ export function WorkspaceHandoff() {
       return;
     }
     started.current = true;
-    router.replace(callbackUrl);
-  }, [callbackUrl, router]);
+    window.location.replace(callbackUrl);
+    }, [callbackUrl]);
 
   return <LoadingState label="Opening your workspace…" />;
 }

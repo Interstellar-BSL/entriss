@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { getSession, signIn } from "next-auth/react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,6 @@ import { Input } from "@/components/ui/input";
 import { resolvePostLoginPath } from "@/lib/auth/post-login-path";
 
 export function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = resolvePostLoginPath(searchParams.get("callbackUrl"));
   const resetSuccess = searchParams.get("reset") === "success";
@@ -60,7 +59,7 @@ export function LoginForm() {
       // router.refresh() on this page used to throw a server redirect and
       // leave only the login background. Replace the route once the session exists.
       leaving = true;
-      router.replace(callbackUrl);
+      window.location.replace(callbackUrl);
     } catch {
       setError("Sign in failed. Please try again.");
     } finally {
