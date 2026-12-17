@@ -222,6 +222,81 @@ export function outboundStatusLabel(status: OutboundStatus, mode?: OutboundMode,
   }
 }
 
+export interface VisitorAdditionDependencyRecord {
+  status: OutboundStatus;
+  retryable: boolean;
+  errorSummary?: string | null;
+  response?: unknown;
+}
+
+/**
+ * Card issuance needs a verified Odoo visitor id.
+ * A stored id is authoritative and is used even when an older addition row failed.
+ * A permanent failure is an Odoo rejection only when the addition was actually sent.
+ * A row that was never sent stays a dependency wait and keeps its own message.
+ */
+export function decideCardVisitorDependency(input: {
+  odooVisitorId: string | null;
+  addition: VisitorAdditionDependencyRecord | null;
+}):
+  | { action: "deliver"; odooVisitorId: string | null }
+  | { action: "block"; message: string }
+  | { action: "defer"; message: string } {
+  const verified = input.odooVisitorId?.trim() || null;
+  if (verified) {
+    return { action: "deliver", odooVisitorId: verified };
+  }
+  const addition = input.addition;
+  if (!addition || addition.status === "SUCCEEDED") {
+    return { action: "deliver", odooVisitorId: null };
+  }
+  if (addition.status === "FAILED" && !addition.retryable && additionWasSentToOdoo(addition.response)) {
+    return {
+      action: "block",
+      message: "Visitor addition was not accepted by Odoo. Resolve the conflict before continuing.",
+    };
+  }
+  if (addition.status === "FAILED" && !addition.retryable) {
+    return {
+      action: "defer",
+      message:
+        addition.errorSummary?.trim() ||
+        "Visitor addition was not sent to Odoo. An Odoo visitor id is still required.",
+    };
+  }
+  return {
+    action: "defer",
+    message: "Waiting for Odoo visitor id from the visitor addition.",
+  };
+}
+
+function additionWasSentToOdoo(response: unknown): boolean {
+  const body = responseBody(response);
+  if (!body) {
+    return true;
+  }
+  if (body.sent === false) {
+    return false;
+  }
+  const error = typeof body.error === "string" ? body.error : "";
+  if (error === "method_not_allowed" || error === "token_not_configured" || error === "delivery_error") {
+    return false;
+  }
+  return true;
+}
+
+function responseBody(response: unknown): Record<string, unknown> | null {
+  if (!response || typeof response !== "object" || Array.isArray(response)) {
+    return null;
+  }
+  const record = response as Record<string, unknown>;
+  const nested = record.body;
+  if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+    return nested as Record<string, unknown>;
+  }
+  return record;
+}
+
 export function eventNeedsOdooVisitorId(eventType: OutboundEventType): boolean {
   return (
     eventType === "CHECK_IN" ||

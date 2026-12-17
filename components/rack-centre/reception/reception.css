@@ -75,8 +75,8 @@
 
 [data-product="rack-centre"] .rc-reception .more {
   flex: none;
-  min-width: 36px;
-  min-height: 36px;
+  min-width: 44px;
+  min-height: 44px;
   background: transparent;
   border: 0;
   font: inherit;
@@ -187,10 +187,14 @@
   place-items: center;
 }
 
+[data-product="rack-centre"] .rc-reception .card-actions .btn.primary {
+  flex: 1 1 auto;
+}
+
 [data-product="rack-centre"] .rc-reception .row-menu {
   position: fixed;
   z-index: 70;
-  width: min(196px, calc(100vw - 16px));
+  width: min(220px, calc(100vw - 16px));
   margin: 0;
   padding: 6px;
   background: white;
@@ -215,8 +219,13 @@
 }
 
 [data-product="rack-centre"] .rc-reception .row-menu button {
-  min-height: 36px;
+  min-height: 44px;
   cursor: pointer;
+}
+
+[data-product="rack-centre"] .rc-reception .row-menu button:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 [data-product="rack-centre"] .rc-reception .row-menu button:hover,

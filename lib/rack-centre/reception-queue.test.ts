@@ -13,6 +13,8 @@ import {
   inReceptionView,
   isAwaitingProcessing,
   isExpectedQueue,
+  isOnsite,
+  arrivalDuring,
   lagosDayRange,
   presentIntegration,
   receptionSystemsHeadline,
@@ -82,6 +84,7 @@ function card(patch: Partial<ReceptionQueueCard> = {}): ReceptionQueueCard {
     attention: 2,
     arrivalMs: 0,
     windowStartMs: 1,
+    updatedAtMs: 0,
     ...patch,
   };
 }
@@ -155,33 +158,78 @@ describe("reception queue definitions", () => {
     assert.match(result.reason ?? "", /expired/i);
   });
 
-  it("sorts review ahead of incomplete work, and the earliest arrival inside a group", () => {
-    const review = card({
-      visitId: "review",
+  it("sorts review ahead of incomplete work, then the latest modification", () => {
+    const olderReview = card({
+      visitId: "older-review",
       awaiting: true,
       expected: false,
       attention: 0,
-      arrivalMs: now.getTime(),
-      name: "Nneka Eze",
+      updatedAtMs: 10,
     });
-    const earlier = card({
-      visitId: "earlier",
+    const newerReview = card({
+      visitId: "newer-review",
+      awaiting: true,
+      expected: false,
+      attention: 0,
+      updatedAtMs: 30,
+    });
+    const newerIncomplete = card({
+      visitId: "newer-incomplete",
       awaiting: true,
       expected: false,
       attention: 1,
-      arrivalMs: now.getTime() - 60_000,
-      name: "Amara Okafor",
+      updatedAtMs: 90,
     });
-    const laterIncomplete = card({
-      visitId: "later",
-      awaiting: true,
-      expected: false,
-      attention: 1,
-      arrivalMs: now.getTime() - 10_000,
-      name: "Tunde Balogun",
-    });
-    const ordered = [laterIncomplete, review, earlier].sort((left, right) => compareReceptionCards("awaiting", left, right));
-    assert.deepEqual(ordered.map((item) => item.visitId), ["review", "earlier", "later"]);
+    const ordered = [newerIncomplete, olderReview, newerReview].sort((left, right) =>
+      compareReceptionCards("awaiting", left, right),
+    );
+    assert.deepEqual(
+      ordered.map((item) => item.visitId),
+      ["newer-review", "older-review", "newer-incomplete"],
+    );
+  });
+
+  it("sorts expected and onsite rows by last modification, then id", () => {
+    const older = card({ visitId: "b-older", updatedAtMs: 10 });
+    const newer = card({ visitId: "a-newer", updatedAtMs: 20 });
+    const tieLow = card({ visitId: "m-low", updatedAtMs: 20 });
+    const tieHigh = card({ visitId: "z-high", updatedAtMs: 20 });
+    const ordered = [older, tieLow, newer, tieHigh].sort((left, right) =>
+      compareReceptionCards("expected", left, right),
+    );
+    assert.deepEqual(
+      ordered.map((item) => item.visitId),
+      ["z-high", "m-low", "a-newer", "b-older"],
+    );
+    assert.deepEqual(
+      [older, newer].sort((left, right) => compareReceptionCards("onsite", left, right)).map((item) => item.visitId),
+      ["a-newer", "b-older"],
+    );
+  });
+
+  it("counts the headline and the queue as different populations", () => {
+    const rows = [
+      facts(),
+      facts({ status: "CHECKED_IN", checkedInAt: new Date("2026-12-12T09:00:00.000Z") }),
+      facts({ status: "CHECKED_IN", checkedInAt: new Date("2026-12-11T09:00:00.000Z") }),
+      facts({
+        status: "CHECKED_OUT",
+        checkedInAt: new Date("2026-12-11T09:00:00.000Z"),
+        checkedOutAt: new Date("2026-12-11T18:00:00.000Z"),
+      }),
+      facts({ status: "CANCELLED" }),
+    ];
+    const headline = rows.filter((row) => countsAsExpected(row, today)).length;
+    const queue = rows.filter((row) => isExpectedQueue(row, today)).length;
+    const arrived = rows.filter((row) => arrivalDuring(row, today)).length;
+    const onsite = rows.filter((row) => isOnsite(row)).length;
+    const awaiting = rows.filter((row) => isAwaitingProcessing(row, now)).length;
+    assert.equal(headline, 4);
+    assert.equal(queue, 1);
+    assert.equal(headline - queue, 3);
+    assert.equal(arrived, 1);
+    assert.equal(onsite, 2);
+    assert.equal(awaiting, 0);
   });
 
   it("filters the full population by name, company, and reference", () => {

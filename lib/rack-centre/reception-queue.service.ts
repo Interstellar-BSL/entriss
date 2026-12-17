@@ -120,6 +120,7 @@ const visitSelect = {
   windowEnd: true,
   checkedInAt: true,
   checkedOutAt: true,
+  updatedAt: true,
   visitor: {
     select: {
       id: true,
@@ -317,6 +318,7 @@ function presentVisit(
     attention: attentionRank(record, input.now),
     arrivalMs: visit.checkedInAt?.getTime() ?? 0,
     windowStartMs: (visit.windowStart ?? visit.scheduledAt)?.getTime() ?? 0,
+    updatedAtMs: visit.updatedAt.getTime(),
   };
 }
 
@@ -343,6 +345,7 @@ export async function listReceptionQueue(ctx: TenantContext, query: ReceptionQue
         ...populationWhere(ranges),
       },
       select: visitSelect,
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     }),
     prisma.organizationSettings.findUnique({
       where: { organizationId: ctx.organizationId },

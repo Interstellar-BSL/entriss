@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { LagosDateField } from "@/components/rack-centre/access-requests/lagos-date-field";
+import { ReceptionCardAssign } from "@/components/rack-centre/reception/reception-card-assign";
 import { RackCentreScreen } from "@/components/rack-centre/screen";
 import { RackIcon } from "@/components/rack-centre/shell/icon";
 import { initials } from "@/components/rack-centre/visual";
@@ -90,6 +91,7 @@ export function RackCentreReceptionPage() {
   const [notice, setNotice] = useState<{ tone: "success" | "warning" | "danger"; text: string } | null>(null);
   const [busyVisitId, setBusyVisitId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ visitId: string; top: number; left: number } | null>(null);
+  const [assignTarget, setAssignTarget] = useState<ReceptionQueueCard | null>(null);
   const requestId = useRef(0);
   const filtersButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -203,11 +205,33 @@ export function RackCentreReceptionPage() {
     if (!menu) {
       return;
     }
-    document.getElementById("reception-action-menu")?.querySelector<HTMLElement>("[role='menuitem']")?.focus();
+    const menuItems = () =>
+      [...(document.getElementById("reception-action-menu")?.querySelectorAll<HTMLElement>("[role='menuitem']") ?? [])];
+    menuItems()[0]?.focus();
+    let arrowAt = 0;
     function onKey(event: KeyboardEvent) {
+      const items = menuItems();
+      const index = items.indexOf(document.activeElement as HTMLElement);
       if (event.key === "Escape") {
         event.preventDefault();
         closeMenu(true);
+        return;
+      }
+      if (items.length === 0) {
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        arrowAt = Date.now();
+      }
+      if (event.key === "ArrowDown") {
+        items[index < 0 || index >= items.length - 1 ? 0 : index + 1]?.focus();
+      } else if (event.key === "ArrowUp") {
+        items[index <= 0 ? items.length - 1 : index - 1]?.focus();
+      } else if (event.key === "Home") {
+        items[0]?.focus();
+      } else if (event.key === "End") {
+        items[items.length - 1]?.focus();
       }
     }
     function onPointer(event: MouseEvent) {
@@ -217,14 +241,17 @@ export function RackCentreReceptionPage() {
       }
     }
     function dismiss() {
+      if (Date.now() - arrowAt < 300) {
+        return;
+      }
       closeMenu(false);
     }
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     window.addEventListener("mousedown", onPointer);
     window.addEventListener("resize", dismiss);
     window.addEventListener("scroll", dismiss, true);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("mousedown", onPointer);
       window.removeEventListener("resize", dismiss);
       window.removeEventListener("scroll", dismiss, true);
@@ -233,8 +260,8 @@ export function RackCentreReceptionPage() {
 
   function openMenu(card: ReceptionQueueCard, trigger: HTMLButtonElement) {
     const rect = trigger.getBoundingClientRect();
-    const width = Math.min(196, window.innerWidth - 16);
-    const height = 220;
+    const width = Math.min(220, window.innerWidth - 16);
+    const height = 280;
     let left = rect.right - width;
     let top = rect.bottom + 6;
     left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
@@ -313,7 +340,7 @@ export function RackCentreReceptionPage() {
   const currentPage = Math.floor(offset / PAGE_SIZE) + 1;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const activeFilters = filtersActive(filters);
-  const sectionTitle = view === "awaiting" ? "Awaiting processing" : view === "onsite" ? "Onsite" : "Expected";
+  const sectionTitle = view === "awaiting" ? "Awaiting processing" : view === "onsite" ? "Onsite" : "Expected, not arrived";
   const sectionSubtitle =
     view === "awaiting"
       ? "Visitors who have arrived and require reception action"
@@ -328,9 +355,9 @@ export function RackCentreReceptionPage() {
     <div className="rc-reception">
       <RackCentreScreen section="Onsite Operations" title="Reception">
         <div className="metrics-grid compact">
-          <Metric label="Expected Visitors" value={metrics?.expected} detail="Today" tone="" icon="file" />
-          <Metric label="Arrived Visitors" value={metrics?.arrived} detail={metrics?.arrivedDetail ?? "Today"} tone="green" icon="users" />
-          <Metric label="Awaiting Processing" value={metrics?.awaiting} detail="At reception" tone="amber" icon="history" />
+          <Metric label="Expected Visitors" value={metrics?.expected} detail="Window today, including arrived" tone="" icon="file" />
+          <Metric label="Arrived Visitors" value={metrics?.arrived} detail={metrics?.arrivedDetail ?? "Checked in today"} tone="green" icon="users" />
+          <Metric label="Awaiting Processing" value={metrics?.awaiting} detail="Checked in, action still required" tone="amber" icon="history" />
           <Metric label="Visitors Onsite" value={metrics?.onsite} detail={metrics?.onsiteDetail ?? "None onsite"} tone="blue" icon="file" />
         </div>
 
@@ -358,7 +385,7 @@ export function RackCentreReceptionPage() {
               setOffset(0);
             }}
           >
-            Expected
+            Not arrived
             <small>{result?.counts.expected ?? 0}</small>
           </button>
           <button
@@ -535,7 +562,7 @@ export function RackCentreReceptionPage() {
               <div className="card-actions">
                 <button
                   type="button"
-                  className="btn"
+                  className="btn primary"
                   aria-label={`View visitor profile for ${card.name}`}
                   disabled={!canReadVisitors}
                   onClick={() => {
@@ -546,22 +573,10 @@ export function RackCentreReceptionPage() {
                 >
                   View
                 </button>
-                {card.canCheckOut ? (
-                  canCheckOut ? (
-                    <button
-                      type="button"
-                      className="btn primary"
-                      aria-label={`Check out visitor ${card.name}`}
-                      disabled={busyVisitId === card.visitId}
-                      onClick={() => void checkOut(card)}
-                    >
-                      Check-out
-                    </button>
-                  ) : null
-                ) : (
+                {card.canCheckOut ? null : (
                   <button
                     type="button"
-                    className="btn primary"
+                    className="btn"
                     aria-label={`Confirm visitor processing for ${card.name}`}
                     disabled={busyVisitId === card.visitId}
                     onClick={() => void confirmProcessing(card)}
@@ -631,20 +646,27 @@ export function RackCentreReceptionPage() {
           id="reception-action-menu"
           data-reception-menu=""
           role="menu"
+          aria-orientation="vertical"
           aria-label={`Actions for ${menuCard.name}`}
           style={{ top: menu.top, left: menu.left }}
         >
-          {menuActions(menuCard, { canReadVisitors, canReadRequests, canCheckOut }).length === 0 ? (
+          {menuActions(menuCard, { canReadVisitors, canReadRequests, canCheckIn, canCheckOut }).length === 0 ? (
             <p>No actions are available for this visit.</p>
           ) : (
-            menuActions(menuCard, { canReadVisitors, canReadRequests, canCheckOut }).map((action) => (
+            menuActions(menuCard, { canReadVisitors, canReadRequests, canCheckIn, canCheckOut }).map((action) => (
               <button
                 key={action.id}
                 type="button"
                 role="menuitem"
+                disabled={action.id === "checkout" && busyVisitId === menuCard.visitId}
                 onClick={() => {
                   if (action.id === "checkout") {
                     void checkOut(menuCard, true);
+                    return;
+                  }
+                  if (action.id === "assign") {
+                    closeMenu(true);
+                    setAssignTarget(menuCard);
                     return;
                   }
                   closeMenu(false);
@@ -657,6 +679,39 @@ export function RackCentreReceptionPage() {
               </button>
             ))
           )}
+        </div>
+      ) : null}
+
+      {assignTarget ? (
+        <div
+          className="filter-scrim"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setAssignTarget(null);
+            }
+          }}
+        >
+          <div className="filter-dialog" role="dialog" aria-modal="true" aria-labelledby="assign-card-title">
+            <h2 id="assign-card-title">Assign test card</h2>
+            <p>
+              {assignTarget.name} is checked in. Choose a recorded test card. This does not change physical access or
+              the Odoo request.
+            </p>
+            <ReceptionCardAssign
+              visitId={assignTarget.visitId}
+              visitorName={assignTarget.name}
+              onAssigned={(message) => {
+                setNotice({ tone: "success", text: message });
+                setAssignTarget(null);
+                void load();
+              }}
+            />
+            <div className="kantech-actions">
+              <button type="button" className="btn" onClick={() => setAssignTarget(null)}>
+                Close
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
 
@@ -850,9 +905,15 @@ function Metric({
 
 function menuActions(
   card: ReceptionQueueCard,
-  permissions: { canReadVisitors: boolean; canReadRequests: boolean; canCheckOut: boolean },
+  permissions: { canReadVisitors: boolean; canReadRequests: boolean; canCheckIn: boolean; canCheckOut: boolean },
 ) {
   const actions: Array<{ id: string; label: string; href?: string }> = [];
+  if (permissions.canCheckIn && card.canCheckOut) {
+    actions.push({ id: "assign", label: "Assign card" });
+  }
+  if (permissions.canCheckOut && card.canCheckOut) {
+    actions.push({ id: "checkout", label: "Check-out" });
+  }
   if (permissions.canReadVisitors) {
     actions.push({ id: "visitor", label: "View Visitor", href: `/visitors/${card.visitorId}` });
     actions.push({ id: "visit", label: "View Visit", href: `/visits/${card.visitId}` });
@@ -863,9 +924,6 @@ function menuActions(
       label: "View Access Request",
       href: `/access-requests/${card.requestId}`,
     });
-  }
-  if (permissions.canCheckOut && card.canCheckOut) {
-    actions.push({ id: "checkout", label: "Check-Out" });
   }
   return actions;
 }

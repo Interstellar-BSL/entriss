@@ -44,6 +44,22 @@ function isPublicKey(key: string) {
   return key.startsWith("pk_") || key.startsWith("test_pk_") || key.startsWith("live_pk_");
 }
 
+/** True when a server secret is present. A public publishable key is not a connection. */
+export function isPremblyServerConfigured(): boolean {
+  const key = (process.env.PREMBLY_API_KEY ?? "").trim();
+  return Boolean(key) && !isPublicKey(key);
+}
+
+/** Host only. The API key is never included. */
+export function premblyEndpointHost(): string {
+  const base = process.env.PREMBLY_BASE_URL?.trim() || PREMBLY_BASE_URL;
+  try {
+    return new URL(base).host;
+  } catch {
+    return "unrecognized host";
+  }
+}
+
 /**
  * Server-side NIN Basic call.
  * The number is sent in the request body and is not returned.

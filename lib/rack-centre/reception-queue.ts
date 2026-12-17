@@ -397,6 +397,8 @@ export interface ReceptionQueueCard {
   attention: number;
   arrivalMs: number;
   windowStartMs: number;
+  /** Visit.updatedAt. Used only to order the queue. */
+  updatedAtMs: number;
 }
 
 export interface ReceptionQueueFilters {
@@ -448,12 +450,10 @@ export function compareReceptionCards(view: ReceptionView, left: ReceptionQueueC
   if (view === "awaiting" && left.attention !== right.attention) {
     return left.attention - right.attention;
   }
-  const leftTime = view === "expected" ? left.windowStartMs || Number.MAX_SAFE_INTEGER : left.arrivalMs || Number.MAX_SAFE_INTEGER;
-  const rightTime = view === "expected" ? right.windowStartMs || Number.MAX_SAFE_INTEGER : right.arrivalMs || Number.MAX_SAFE_INTEGER;
-  if (leftTime !== rightTime) {
-    return leftTime - rightTime;
+  if (left.updatedAtMs !== right.updatedAtMs) {
+    return right.updatedAtMs - left.updatedAtMs;
   }
-  return left.name.localeCompare(right.name);
+  return right.visitId.localeCompare(left.visitId);
 }
 
 export function inReceptionView(card: ReceptionQueueCard, view: ReceptionView) {

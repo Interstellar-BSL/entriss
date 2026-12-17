@@ -27,9 +27,10 @@ import {
   cardReturnedKey,
   checkInKey,
   checkOutKey,
-decideCheckoutDependency,
-decideOutboundDelivery,
-eventNeedsOdooVisitorId,
+  decideCardVisitorDependency,
+  decideCheckoutDependency,
+  decideOutboundDelivery,
+  eventNeedsOdooVisitorId,
   outboundEventLabel,
   outboundStatusLabel,
   parseOutboundMode,
@@ -285,6 +286,34 @@ async function visitorAdditionReady(organizationId: string, requestVisitorId: st
   };
 }
 
+/** Card issuance only. Check-in keeps visitorAdditionReady. */
+async function cardVisitorDependency(organizationId: string, requestVisitorId: string | null) {
+  if (!requestVisitorId) {
+    return { ready: true as const };
+  }
+  const addition = await prisma.odooOutboundEvent.findUnique({
+    where: {
+      organizationId_idempotencyKey: {
+        organizationId,
+        idempotencyKey: visitorAddedKey(requestVisitorId),
+      },
+    },
+    select: { status: true, retryable: true, errorSummary: true, response: true },
+  });
+  const decision = decideCardVisitorDependency({
+    odooVisitorId: null,
+    addition,
+  });
+  if (decision.action === "deliver") {
+    return { ready: true as const };
+  }
+  return {
+    ready: false as const,
+    permanent: decision.action === "block",
+    message: decision.message,
+  };
+}
+
 async function reconcileVisitorFromAcknowledgment(
   organizationId: string,
   requestVisitorId: string | null,
@@ -380,10 +409,10 @@ async function deliverEvent(ctx: TenantContext, eventId: string) {
       payload: event.payload,
     });
     if (!odooVisitorId) {
-      const dependency = await visitorAdditionReady(
-        ctx.organizationId,
-        event.requestVisitorId,
-      );
+      const dependency =
+        eventType === "CARD_ISSUED"
+          ? await cardVisitorDependency(ctx.organizationId, event.requestVisitorId)
+          : await visitorAdditionReady(ctx.organizationId, event.requestVisitorId);
       if (!dependency.ready) {
         if (dependency.permanent) {
           const updated = await prisma.odooOutboundEvent.update({

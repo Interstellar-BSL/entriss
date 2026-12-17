@@ -10,6 +10,10 @@ import {
   type BioStarIntegrationStatus,
   type BioStarTestResult,
 } from "@/lib/api/biostar";
+import {
+  bioStarReadiness,
+  readinessLabel,
+} from "@/lib/rack-centre/integrations-board-model";
 
 function formatStamp(value: string | null) {
   if (!value) {
@@ -75,7 +79,24 @@ export function BioStarStatusPanel({ canTest }: { canTest: boolean }) {
     }
   }
 
-  const presentation = testResult?.presentation ?? status?.presentation ?? "Disconnected";
+  const health = status
+    ? bioStarReadiness({
+        configured: status.configured,
+        mode: status.mode,
+        storedStatus: status.storedStatus,
+        lastSuccessAt: testResult?.ok ? testResult.lastSuccessAt : status.lastSuccessAt,
+        nowMs: Date.now(),
+      })
+    : null;
+  const badge = loading && !status
+    ? "Loading"
+    : testResult
+      ? testResult.ok
+        ? "Connected"
+        : "Disconnected"
+      : health
+        ? readinessLabel(health.readiness)
+        : "Unavailable";
 
   return (
     <section className="panel" aria-labelledby="biostar-status-title">
@@ -84,8 +105,11 @@ export function BioStarStatusPanel({ canTest }: { canTest: boolean }) {
           <h2 id="biostar-status-title">BioStar 2</h2>
           <p>Local API connection for the Rack Centre access-control lab.</p>
         </div>
-        <span className="status-chip" data-tone={presentation === "Connected" ? "success" : "warning"}>
-          {presentation}
+        <span
+          className="status-chip"
+          data-tone={badge === "Connected" ? "success" : badge === "Disconnected" || badge === "Unavailable" ? "danger" : "warning"}
+        >
+          {badge}
         </span>
       </div>
 
@@ -104,7 +128,7 @@ export function BioStarStatusPanel({ canTest }: { canTest: boolean }) {
             </div>
             <div>
               <dt>Connection</dt>
-              <dd>{status.presentation}</dd>
+              <dd>{badge}</dd>
             </div>
             <div>
               <dt>Base URL</dt>
@@ -125,6 +149,13 @@ export function BioStarStatusPanel({ canTest }: { canTest: boolean }) {
           <p className="notice" role="status">
             Set BIOSTAR_BASE_URL, BIOSTAR_LOGIN_ID, BIOSTAR_PASSWORD, and BIOSTAR_MODE=live
             in the server environment. Credentials are never sent to the browser.
+          </p>
+        ) : null}
+
+        {health?.stale && !testResult ? (
+          <p className="notice" role="status">
+            The stored health check is older than one hour, so this panel is not shown as
+            Connected. Run Test connection to verify the server now.
           </p>
         ) : null}
 

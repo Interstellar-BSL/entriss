@@ -10,6 +10,7 @@ import {
   WRITE_TOKEN_MISSING_MESSAGE,
   applyDeliveryResult,
   checkInKey,
+  decideCardVisitorDependency,
   decideCheckoutDependency,
   decideOutboundDelivery,
   eventNeedsOdooVisitorId,
@@ -272,6 +273,78 @@ describe("idempotency keys and labels", () => {
     assert.equal(eventNeedsOdooVisitorId("VISITOR_ADDED"), false);
     assert.equal(eventNeedsOdooVisitorId("CHECK_IN"), true);
     assert.equal(eventNeedsOdooVisitorId("CARD_RETURNED"), true);
+  });
+});
+
+describe("card visitor dependency", () => {
+  const notSent = {
+    status: "FAILED" as const,
+    retryable: false,
+    errorSummary: "The Rack Centre Odoo API accepts GET /api/access_request/approved only. This update was not sent.",
+    response: {
+      statusCode: 405,
+      body: {
+        sent: false,
+        accepted: false,
+        error: "method_not_allowed",
+        message: "The Rack Centre Odoo API accepts GET /api/access_request/approved only. This update was not sent.",
+      },
+    },
+  };
+
+  it("uses a verified Odoo visitor id when an older addition failed", () => {
+    const decision = decideCardVisitorDependency({
+      odooVisitorId: "63218",
+      addition: notSent,
+    });
+    assert.equal(decision.action, "deliver");
+    if (decision.action === "deliver") {
+      assert.equal(decision.odooVisitorId, "63218");
+    }
+  });
+
+  it("does not treat an unsent visitor addition as an Odoo rejection", () => {
+    const decision = decideCardVisitorDependency({
+      odooVisitorId: null,
+      addition: notSent,
+    });
+    assert.equal(decision.action, "defer");
+    if (decision.action === "defer") {
+      assert.match(decision.message, /was not sent/);
+      assert.equal(decision.message.includes("not accepted by Odoo"), false);
+    }
+  });
+
+  it("keeps a sent Odoo rejection as a permanent card block", () => {
+    const decision = decideCardVisitorDependency({
+      odooVisitorId: null,
+      addition: {
+        status: "FAILED",
+        retryable: false,
+        errorSummary: "Visitor already exists",
+        response: {
+          statusCode: 409,
+          body: { sent: true, accepted: false, error: "duplicate_external_ref" },
+        },
+      },
+    });
+    assert.equal(decision.action, "block");
+    if (decision.action === "block") {
+      assert.equal(
+        decision.message,
+        "Visitor addition was not accepted by Odoo. Resolve the conflict before continuing.",
+      );
+    }
+  });
+
+  it("does not replay a permanently failed card event", () => {
+    assert.equal(
+      decideOutboundDelivery(
+        { status: "FAILED", attemptCount: 0, retryable: false, nextAttemptAt: null },
+        now,
+      ),
+      "skip",
+    );
   });
 });
 

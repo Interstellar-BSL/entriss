@@ -12,11 +12,13 @@ export function OdooSyncPanel({
   note,
   canChangeMode = false,
   canRetry = false,
+  variant = "full",
 }: {
   outbound: OutboundSyncSummary;
   note: string | null;
   canChangeMode?: boolean;
   canRetry?: boolean;
+  variant?: "full" | "events" | "settings";
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"mode" | "retry" | null>(null);
@@ -81,17 +83,19 @@ export function OdooSyncPanel({
 
   const currentMode = outbound.mode === "LIVE" ? "Live" : "Simulated";
   const liveWithoutToken = outbound.mode === "LIVE" && !outbound.writeConfigured;
+  const showSettings = variant !== "events";
+  const showEvents = variant !== "settings";
 
   return (
     <section className="panel odoo-outbound-panel">
       <div className="panel-header odoo-panel-header">
         <div>
-          <h2>Outbound</h2>
+          <h2>{variant === "settings" ? "Outbound mode" : "Outbound events"}</h2>
           <p>{note}</p>
         </div>
         <div className="sync-actions" role="group" aria-label="Outbound mode">
-          <PrototypeBadge>{currentMode}</PrototypeBadge>
-          {canChangeMode ? (
+          {showSettings ? <PrototypeBadge>{currentMode}</PrototypeBadge> : null}
+          {showSettings && canChangeMode ? (
             <>
               <button
                 type="button"
@@ -112,10 +116,11 @@ export function OdooSyncPanel({
                 Live
               </button>
             </>
-          ) : (
+          ) : null}
+          {showSettings && !canChangeMode ? (
             <span className="muted-copy">Mode can be changed by Owner or Admin.</span>
-          )}
-          {canRetry ? (
+          ) : null}
+          {showEvents && canRetry ? (
             <button type="button" className="outline-btn" disabled={busy !== null} onClick={retry}>
               {busy === "retry" ? "Retrying" : "Retry pending"}
             </button>
@@ -123,13 +128,14 @@ export function OdooSyncPanel({
         </div>
       </div>
 
-      {liveWithoutToken ? (
+      {showSettings && liveWithoutToken ? (
         <p className="notice alert" role="status">
           Database mode is Live, but a write token is not configured. Live writes will not be sent
           to Odoo. Authorized users can switch to Simulated.
         </p>
       ) : null}
 
+      {showSettings || showEvents ? (
       <div className="sync-counts">
         <div>
           <small>Outbound mode</small>
@@ -164,16 +170,18 @@ export function OdooSyncPanel({
           <strong>{outbound.lastOutboundAt ?? "None yet"}</strong>
         </div>
       </div>
+      ) : null}
 
       {message ? <p className="notice">{message}</p> : null}
 
-      {outbound.recent.length === 0 ? (
+      {showEvents && outbound.recent.length === 0 ? (
         <div className="rc-empty">
           <strong>No outbound events yet</strong>
           <p>Adding a visitor, checking in, or checking out records one here.</p>
         </div>
-      ) : (
-        <div className="table-wrap table-fit">
+      ) : null}
+      {showEvents && outbound.recent.length > 0 ? (
+        <div className="table-scroll">
           <table>
             <thead>
               <tr>
@@ -211,7 +219,7 @@ export function OdooSyncPanel({
             </tbody>
           </table>
         </div>
-      )}
+      ) : null}
     </section>
   );
 }
